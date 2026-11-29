@@ -244,7 +244,7 @@ export default function Dashboard({ syncRevision = 0, scope = null }) {
     <section className="panel dashboard-panel">
       <h2>Kết quả chênh lệch kiểm kê ngày D{period ? ` · ${date(period.ngay_moi)}` : ''}</h2>
       {scope && snapshot?.inventory.length > 0 && <p className="dashboard-caption">DSCL gốc của mã CH và ngày dự kiến đã chọn.</p>}
-      {!scope && <p className="dashboard-caption">Giá trị từ DSCL đang làm việc, trước điều chỉnh Final.{period && !dates?.codes.length ? ' DSCL chưa có mã SAP để đối chiếu với kỳ đang chọn.' : ''}</p>}
+      {!scope && <p className="dashboard-caption">Giá trị từ DSCL đang làm việc trong Danh sách mã hàng, trước điều chỉnh Final.{period && !dates?.codes.length ? ' DSCL chưa có mã SAP để đối chiếu với kỳ đang chọn.' : ''}</p>}
       {summary && snapshot.inventory.length ? <DiscrepancyMetrics summary={summary}/> : !busy && !error && <p className="empty">{scope ? `Chưa có DSCL đã liên kết cho ${scope.ma_ch} ngày ${date(scope.ngay_moi)}.` : 'Chưa có dữ liệu DSCL.'}</p>}
     </section>
     {snapshot?.inventory.length > 0 && <DsclRows rows={snapshot.inventory}/>}

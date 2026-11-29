@@ -211,7 +211,7 @@ return (
    </>}
    {currentPage.id==='phan_cong'&&<EmployeeCheck profile={profile} onMessage={setMessage}/>}
    {admin&&<ClkkFolderSync visible={currentPage.id==='clkk'} resetRevision={resetRevision} onSaved={()=>setSyncRevision(value=>value+1)}/>}
-   {currentPage.id==='dashboard'&&<InventoryDashboard syncRevision={syncRevision}/>}
+   {currentPage.id==='dashboard'&&<InventoryDashboard syncRevision={syncRevision + inventoryRevision}/>}
    {currentPage.id==='post_stock'&&<PostInventoryDashboard key={resetRevision} userId={session.user.id}/>}
    {currentPage.id==='final_lines'&&<>
     <Button type="button" variant="outline" onClick={()=>setTab('clkk')}>Mở báo cáo CLKK của kỳ</Button>
