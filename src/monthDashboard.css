@@ -31,3 +31,22 @@
 .monthly-chart-track i { position: absolute; inset-block: -.15rem; border-left: 2px dashed #792440; }
 
 .monthly-table th[scope="row"], .monthly-table thead th:nth-child(2) { text-align: left; white-space: normal; }
+
+.monthly-view { gap: 12px; font-size: .9rem; }
+.monthly-view .dashboard-hero { padding: clamp(.8rem, 2vw, 1.25rem); gap: .65rem; }
+.monthly-view .dashboard-hero h2 { font-size: clamp(1.3rem, 2.2vw, 1.85rem); }
+.monthly-view .dashboard-panel { padding: clamp(.75rem, 1.4vw, 1.1rem); gap: .65rem; align-content: start; }
+.monthly-view h3 { margin: .55rem 0 .2rem; font-size: 1rem; }
+.monthly-view :is(.dashboard-caption, .dashboard-period-context) { margin: .15rem 0; font-size: .85rem; }
+.monthly-view .dashboard-split { gap: 12px; }
+.monthly-cards { gap: .5rem; }
+.monthly-cards > div { padding: .55rem .65rem; }
+.monthly-cards strong { font-size: clamp(1rem, 1.65vw, 1.35rem); }
+.monthly-view :is(input,select,button) { font-size: inherit; }
+.monthly-view :is(input[type="month"],select) { padding: .4rem .55rem; min-height: 2rem; }
+.monthly-view .monthly-table :is(th,td) { padding: .45rem .55rem; }
+.monthly-chart-list { gap: .6rem; margin-top: .45rem; }
+.monthly-chart-track { height: .65rem; }
+.monthly-report-actions,.monthly-report-actions > div { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
+.monthly-report-actions { justify-content: space-between; }
+.monthly-report-actions button { padding: .42rem .65rem; }

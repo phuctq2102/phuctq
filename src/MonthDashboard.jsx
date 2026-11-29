@@ -1,8 +1,9 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { supabase } from './supabase';
 import { prepareRecapRows, recapRowKey } from './recapData';
 import { monthGroups, monthMetrics, monthlyLossRate, splitMonthlyPeriods } from './monthDashboardData';
 import './monthDashboard.css';
+import { saveDashboardSnapshot } from './dashboardSnapshot';
 
 const formatMoney = new Intl.NumberFormat('vi-VN', {style:'currency',currency:'VND'});
 const formatPercent = new Intl.NumberFormat('vi-VN', {style:'percent',minimumFractionDigits:2,maximumFractionDigits:2});
@@ -78,6 +79,8 @@ export default function MonthDashboard({ syncRevision = 0 }) {
   const [choices,setChoices]=useState({});
   const [frame,setFrame]=useState(null);
   const [detail,setDetail]=useState(null);
+  const [exportError,setExportError]=useState('');
+  const reportRef=useRef(null);
 
   useEffect(()=>{
     let active=true;
@@ -137,15 +140,35 @@ export default function MonthDashboard({ syncRevision = 0 }) {
   const selectDirector = row => { setDirector(row.label); setManager(''); setStore(''); };
   const selectManager = row => { setDirector(row.gdv); setManager(row.label); setStore(''); };
 
-  return <div className="dashboard-view monthly-view">
+  function exportMonth(print) {
+    setExportError('');
+    const monthLabel = month.split('-').reverse().join('/');
+    const scope = [`Tháng ${monthLabel}`, director || 'Tất cả GĐV', manager, store].filter(Boolean).join(' · ');
+    const filename = ['Bao-cao-kiem-ke', month, director, manager, store].filter(Boolean).join('_').replace(/[<>:"/\\|?*]/g,'-');
+    try {
+      saveDashboardSnapshot(reportRef.current, '', print, { scope, title: `Báo cáo kiểm kê · ${scope}`, filename: `${filename}.html` });
+    } catch (error) {
+      setExportError(error.message);
+    }
+  }
+
+  const canExport = Boolean(periods.length && details && !detailError);
+  return <div className="dashboard-view monthly-view" ref={reportRef}>
     <section className="dashboard-hero">
       <div><h2>Thất thoát kiểm kê theo tháng</h2><p className="dashboard-period-context">Không Fresh · Tháng báo cáo lấy theo ngày D</p></div>
       <Cards labels={['SL CH KK','Thất thoát MCH3','Doanh thu','CLKK / doanh thu','GT vượt định mức']}
         values={[frame?.rows ? `${m.count} CH` : '—',money(m.amount),money(m.revenue),percent(m.ratio),money(m.excess)]}/>
     </section>
     <section className="panel dashboard-panel">
-      <h2>Phạm vi báo cáo</h2>
-      <div className="recap-filters">
+      <div data-snapshot-hide className="monthly-report-actions">
+        <h2>Phạm vi báo cáo</h2>
+        <div>
+          <button type="button" disabled={!canExport} onClick={() => exportMonth(false)}>Tải bản sao HTML</button>
+          <button type="button" disabled={!canExport} onClick={() => exportMonth(true)}>In / Lưu PDF</button>
+        </div>
+      </div>
+      {exportError && <p role="alert" data-snapshot-hide>{exportError}</p>}
+      <div className="recap-filters" data-snapshot-hide>
         <label>Tháng báo cáo<input type="month" value={month} onChange={e=>{setMonth(e.target.value);setDirector('');setManager('');setStore('');}}/></label>
         <label>GĐV<select value={director} onChange={e=>{setDirector(e.target.value);setManager('');setStore('');}}><option value="">Tất cả GĐV</option>{directors.map(v=><option key={v}>{v}</option>)}</select></label>
         <label>QLKV<select value={manager} onChange={e=>{setManager(e.target.value);setStore('');}}><option value="">Tất cả QLKV</option>{managers.map(v=><option key={v}>{v}</option>)}</select></label>
@@ -154,7 +177,7 @@ export default function MonthDashboard({ syncRevision = 0 }) {
       {!frame&&<p role="status">Đang tải các kỳ kiểm kê…</p>}
       {frame?.error&&<p role="alert">{frame.error}</p>}
       {frame?.rows&&<p className="dashboard-caption">{m.count}/{periods.length} CH đã chọn kỳ có đủ kết quả CLKK. {periods.length-m.count} CH chưa đủ dữ liệu. {unchosen ? `${unchosen} CH có nhiều kỳ đang chờ chọn. ` : ''}SAP theo tháng · Ngày D tạm tính 0 đến khi xác nhận mốc cắt tháng T.</p>}
-      {undecided.length>0&&<details open={unchosen>0}><summary>Chọn kỳ tính cho CH có nhiều kỳ trong tháng</summary>
+      {undecided.length>0&&<details data-snapshot-hide open={unchosen>0}><summary>Chọn kỳ tính cho CH có nhiều kỳ trong tháng</summary>
         <div className="recap-filters">{undecided.map(({key,periods,chosen})=><label key={key}>{periods[0].ma_ch} · {periods[0].ten_ch}
           <select value={chosen?recapRowKey(chosen):''} onChange={e=>{const value=e.target.value;setChoices(previous=>({...previous,[key]:value}));}}>
             <option value="">Chưa chọn kỳ</option>{periods.map(row=><option key={recapRowKey(row)} value={recapRowKey(row)}>{date(row.ngay_moi)}</option>)}
