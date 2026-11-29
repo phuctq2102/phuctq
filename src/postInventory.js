@@ -106,7 +106,7 @@ export function analyzePostInventory(count, stock, history, asOf, shelfLife = ne
     const threshold = [365,180,90].find(days => saleDays != null && receiptDays != null && saleDays >= days && receiptDays >= days);
     const movement = threshold ? `Nghi vấn tồn ảo cao (≥${threshold} ngày)` : noSale || (saleDays != null && saleDays >= 90) ? 'Non-Moving' : null;
     const expiryTimestamp = (receiptDay + life) * 86400000;
-    const expiryDate = usage != null && expiryTimestamp <= Date.UTC(9999,11,31)
+    const expiryDate = receiptDays != null && life > 0 && expiryTimestamp <= Date.UTC(9999,11,31)
       ? new Date(expiryTimestamp).toISOString().slice(0,10) : null;
     const hsdStatus = noReceipt ? 'Không phát sinh NK'
       : life === 9999 ? 'Bình thường'

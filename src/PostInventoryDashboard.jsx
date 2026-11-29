@@ -176,7 +176,7 @@ export default function PostInventoryDashboard({ userId }) {
       row.noSale ? note('Không phát sinh GD bán',row.hasHistory ? 'Last Sale Date trống hoặc No Sale' : 'Chưa khớp Sale_GR') : displayDate(row.saleDay,row.saleDays),
       row.noReceipt ? note('Không phát sinh NK',row.hasHistory ? 'Thiếu ngày nhập hợp lệ' : 'Chưa khớp Sale_GR') : displayDate(row.receiptDay,row.receiptDays),
       row.life ?? 'Thiếu HSD trong BC', row.noReceipt ? 'Không phát sinh NK' : row.usage == null ? (formatted ? '—' : null) : show(row.usage,pct),
-      row.life===9999 ? 'Không áp dụng' : row.expiryDate?.split('-').reverse().join('/')
+      row.expiryDate?.split('-').reverse().join('/')
         ?? (row.life == null ? 'Thiếu HSD' : row.receiptDays == null ? 'Thiếu ngày nhập' : '—'),
       hsdLabel(row), inventoryLabel(row),
     ].map((value,index)=>formatted && index===7 && value===9999 ? '9.999 ngày' : value);
