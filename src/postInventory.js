@@ -20,7 +20,7 @@ export async function readPostInventory(file, kind) {
   for (const sheet of book.SheetNames) {
     const grid = XLSX.utils.sheet_to_json(book.Sheets[sheet], { header:1, defval:null });
     const fields = Object.entries(schema).map(([field,label]) => [
-      field, new Set([label, ...(kind === 'history' ? [historyHeaders[field]] : [])].map(normalize)),
+      field, new Set([label, ...(kind === 'history' ? [historyHeaders[field], ...(field === 'sale' ? ['Last Sale Date'] : [])] : [])].map(normalize)),
     ]);
     let columns;
     const header = grid.findIndex(row => {
@@ -88,17 +88,17 @@ export function analyzePostInventory(count, stock, history, asOf, shelfLife = ne
     const qty = item.missingCount ? null : item.qty;
     const value = qty === 0 ? 0 : qty != null && price != null ? qty * price : null;
     const h = historyBySku.get(historyKey(item));
-    const elapsed = date => {
-      const day = dayNumber(date);
+    const saleDay = dayNumber(h?.sale), receiptDay = dayNumber(h?.receipt);
+    const elapsed = day => {
       return day == null || today == null || day > today ? null : today-day;
     };
-    const saleDays = elapsed(h?.sale), receiptDays = elapsed(h?.receipt);
+    const saleDays = elapsed(saleDay), receiptDays = elapsed(receiptDay);
     const life = shelfLife.get(item.sku) ?? null;
     const usage = receiptDays != null && life > 0 && life !== 9999 ? receiptDays / life : null;
     const expiry = usage == null ? null : usage >= 1 ? 'Hết HSD ước tính' : usage >= .85 ? 'Cận hạn ≥ 85%' : usage >= .70 ? 'Cận hạn ≥ 70%' : usage >= .50 ? 'Cận hạn ≥ 50%' : 'Dưới 50% HSD';
+    const noSale = Boolean(h) && (!code(h.sale) || ['nosale','nosales','noslae'].includes(normalize(h.sale)));
     const threshold = [365,180,90].find(days => saleDays != null && receiptDays != null && saleDays >= days && receiptDays >= days);
-    const movement = threshold ? `Nghi vấn tồn ảo ≥ ${threshold} ngày` : saleDays != null && saleDays >= 90 ? 'Non-Moving' : null;
-    const receiptDay = dayNumber(h?.receipt);
+    const movement = threshold ? `Nghi vấn tồn ảo ≥ ${threshold} ngày` : noSale || (saleDays != null && saleDays >= 90) ? 'Non-Moving' : null;
     const expiryTimestamp = (receiptDay + life) * 86400000;
     const expiryDate = usage != null && expiryTimestamp <= Date.UTC(9999,11,31)
       ? new Date(expiryTimestamp).toISOString().slice(0,10) : null;
@@ -114,6 +114,6 @@ export function analyzePostInventory(count, stock, history, asOf, shelfLife = ne
     const check = hsdRisk || movementRisk ? 'Cần kiểm tra' : needsData ? 'Thiếu dữ liệu' : qty <= 0 ? 'Không có tồn dương' : 'Chưa ghi nhận bất thường';
     return {...item,key,qty,book:item.missingBook ? null : item.book,price,
       source:sapPrice > 0 ? 'SAP' : dsclPrice > 0 ? 'DSCL' : 'Thiếu đơn giá',
-      value,saleDays,receiptDays,hasHistory:Boolean(h),life,usage,expiryDate,hsdStatus,inventoryStatus,hsdRisk,movementRisk,needsData,check};
+      value,saleDay,receiptDay,saleDays,receiptDays,noSale,hasHistory:Boolean(h),life,usage,expiryDate,hsdStatus,inventoryStatus,hsdRisk,movementRisk,needsData,check};
   });
 }

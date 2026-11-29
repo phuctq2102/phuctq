@@ -9,8 +9,13 @@ const vnd = new Intl.NumberFormat('vi-VN',{style:'currency',currency:'VND'});
 const unitPrice = new Intl.NumberFormat('vi-VN',{style:'currency',currency:'VND',maximumFractionDigits:2});
 const pct = new Intl.NumberFormat('vi-VN',{style:'percent',maximumFractionDigits:1});
 const show = (value, format=decimal) => value == null ? '—' : format.format(value);
+const historyDate = (day,elapsed) => {
+  if (day == null) return '—';
+  const date = new Date(day * 86400000).toISOString().slice(0,10).split('-').reverse().join('/');
+  return <>{date}<small>{elapsed == null ? 'Sau ngày phân tích' : `${show(elapsed)} ngày trước`}</small></>;
+};
 const inputs = [['stock','Tồn kho ngày D'],['history','Sale_GR đầu tháng (tùy chọn)']];
-const columns = ['Mã và tên hàng','Tồn sổ DSCL','SL chốt','Đơn giá','GT tồn chốt','Nguồn giá','Ngày từ lần bán','Ngày từ lần nhập','HSD từ BC','% HSD đã dùng','Ngày hết hạn ước tính','Trạng thái HSD','Rủi ro tồn kho','Kiểm tra'];
+const columns = ['Mã và tên hàng','Tồn sổ DSCL','SL chốt','Đơn giá','GT tồn chốt','Nguồn giá','Bán gần nhất','Nhập gần nhất','HSD từ BC','% HSD đã dùng','Ngày hết hạn ước tính','Trạng thái HSD','Rủi ro tồn kho','Kiểm tra'];
 
 function summarizeGroups(rows, status) {
   const groups = new Map();
@@ -161,7 +166,7 @@ export default function PostInventoryDashboard({ userId }) {
       {stockStores.length>0 && !assignedStore && <p className="dashboard-caption">Chọn CH của DSCL để ghép với tồn kho ngày D.</p>}
       {historyError && <p role="alert">{historyError}</p>}
       <p className="dashboard-caption">Giá ưu tiên theo Tồn kho SAP. Khi thiếu giá SAP, V10 lấy giá trị chênh lệch chia lượng chênh lệch của cùng mã trong DSCL nếu suy ra được đơn giá dương.</p>
-      <p className="dashboard-caption">File lịch sử nhận cả Store, Article, Last GR Date, Last Sales Date và tên cột tương ứng bằng tiếng Việt. HSD lấy từ BC theo mã sản phẩm. Sale_GR được lưu theo tháng trên trình duyệt này. File tồn ngày D dùng trong phiên đang mở.</p>
+      <p className="dashboard-caption">File lịch sử nhận cả Store, Article, Last GR Date, Last Sale Date / Last Sales Date và tên cột tương ứng bằng tiếng Việt. HSD lấy từ BC theo mã sản phẩm. Sale_GR được lưu theo tháng trên trình duyệt này. File tồn ngày D dùng trong phiên đang mở.</p>
       {countFile && bc?.file!==countFile && <p role="status">Đang tra HSD trong BC…</p>}
       {bc?.file===countFile && bc?.error && <p role="alert">Không đọc được HSD từ BC. {bc.error}</p>}
       {busy && <p role="status">Đang đọc Excel…</p>}{error && <p role="alert">{error}</p>}
@@ -195,7 +200,8 @@ export default function PostInventoryDashboard({ userId }) {
         <div className="tablewrap"><table className="post-stock-table"><thead><tr>{columns.map(label=><th key={label} scope="col">{label}</th>)}</tr></thead>
           <tbody>{listed.slice(page*30,page*30+30).map(row=><tr key={row.key}>
             <th scope="row">{row.sku} · {row.name}<small>{row.store} · {row.unit} · {row.group}</small></th>
-            {[show(row.book),show(row.qty),show(row.price,unitPrice),show(row.value,vnd),row.source,show(row.saleDays),show(row.receiptDays),row.life===9999 ? 'Không áp dụng' : show(row.life),show(row.usage,pct),row.expiryDate?.split('-').reverse().join('/') ?? '—',row.hsdStatus,row.inventoryStatus,row.check]
+            {[show(row.book),show(row.qty),show(row.price,unitPrice),show(row.value,vnd),row.source,row.noSale ? 'No Sale' : historyDate(row.saleDay,row.saleDays),historyDate(row.receiptDay,row.receiptDays),row.life===9999 ? 'Không áp dụng' : show(row.life),show(row.usage,pct),row.expiryDate?.split('-').reverse().join('/') ?? '—',row.hsdStatus === 'Chưa khớp Sale_GR' && !historyFile ? 'Chưa có Sale_GR tháng này' : row.hsdStatus,
+              !historyFile ? 'Chưa có Sale_GR tháng này' : row.inventoryStatus,row.check]
               .map((value,index)=><td key={columns[index+1]} data-label={columns[index+1]} className={index===columns.length-2 && row.check==='Cần kiểm tra' ? 'post-stock-alert' : undefined}>{value}</td>)}
           </tr>)}</tbody></table></div>
         <div className="recap-pagination"><span>{show(listed.length)} dòng</span><div>
