@@ -14,7 +14,7 @@ import ClkkFolderSync from './ClkkFolderSync';
 import React,{useEffect,useState} from 'react';import{createRoot}from'react-dom/client';import{supabase,configured}from'./supabase';import './style.css';import './redesign.css';import {parseExcel,replaceTable} from './upload';
 const PAGES=[
  { id:'dscl', label:'Danh sách mã hàng', Icon:ListChecks },
- { id:'dashboard', label:'Dashboard Kiểm kê', Icon:LayoutDashboard, adminOnly:true },
+ { id:'dashboard', label:'Báo cáo kiểm kê', Icon:LayoutDashboard, adminOnly:true },
  { id:'final_lines', label:'Final', Icon:FileCheck2, adminOnly:true },
  { id:'clkk', label:'Báo cáo CLKK và Biên bản', Icon:FileCheck2, adminOnly:true },
  { id:'phan_cong', label:'Phân công', Icon:ClipboardList, employeeOnly:true },

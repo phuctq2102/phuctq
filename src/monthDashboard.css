@@ -1,0 +1,27 @@
+.inventory-dashboard-tabs { display: flex; flex-wrap: wrap; gap: .65rem; }
+.inventory-dashboard-tabs button[aria-pressed="false"] { background: #ececf9; color: #363479; }
+.dashboard-view[hidden] { display: none; }
+.monthly-view .dashboard-hero { display: grid; gap: 1rem; }
+.monthly-view h3 { margin: 1.2rem 0 .65rem; }
+.monthly-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr)); gap: .7rem; }
+.monthly-cards > div { padding: .85rem 1rem; border: 1px solid #dcdcf0; border-radius: .75rem; background: #f6f6fc; }
+.monthly-cards small { display: block; line-height: 1.35; }
+.monthly-cards strong { display: block; margin-top: .35rem; font-size: clamp(1.1rem, 2vw, 1.5rem); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.dashboard-hero .monthly-cards > div { background: #ffffff13; border-color: #ffffff36; color: #fff; }
+.monthly-view .tablewrap { overflow: auto; }
+.monthly-table { width: 100%; }
+.monthly-table td, .monthly-table th { text-align: right; white-space: nowrap; }
+.monthly-table th:first-child { text-align: left; white-space: normal; }
+.monthly-table th small { display: block; font-weight: normal; }
+.monthly-table tfoot { font-weight: 700; background: #f0effa; }
+.monthly-link { background: transparent; color: #3c38a2; padding: 0; text-align: left; text-decoration: underline; text-underline-offset: .2em; }
+.monthly-point { display: grid; grid-template-columns: minmax(6rem, 1fr) minmax(3rem, 1.4fr) minmax(4.25rem, auto); align-items: center; gap: .6rem; padding: .5rem 0; }
+.monthly-point strong { text-align: right; }
+.monthly-track { position: relative; height: .65rem; border-radius: 1rem; background: #eeedf8; }
+.monthly-track span { display: block; height: 100%; border-radius: inherit; background: #756ad4; }
+.monthly-track .monthly-selected { background: #4036ad; }
+.monthly-track i { position: absolute; top: -.2rem; bottom: -.2rem; border-left: 2px dashed #bd506b; }
+.monthly-ranking { padding-left: 1.6rem; }
+.monthly-ranking li { padding: .65rem 0; border-bottom: 1px solid #eeedf8; }
+.monthly-ranking strong { display: inline-block; margin-left: .7rem; }
+.monthly-mch3 { max-height: 31rem; }

@@ -15,7 +15,7 @@ const date = value => value.split('-').reverse().join('/');
 const normalize = value => String(value ?? '').toLowerCase().normalize('NFD').replace(/\p{Diacritic}/gu, '').replaceAll('đ', 'd').trim();
 const pageSize = 25;
 
-export default function RecapDashboard({ syncRevision = 0, dsclRevision = 0 }) {
+export default function RecapDashboard({ dayOnly = false, syncRevision = 0, dsclRevision = 0 }) {
   const [month, setMonth] = useState(() => new Intl.DateTimeFormat('sv-SE', { year: 'numeric', month: '2-digit', timeZone: 'Asia/Bangkok' }).format(new Date()));
   const [allPeriods, setAllPeriods] = useState(false);
   const [director, setDirector] = useState('');
@@ -124,7 +124,7 @@ export default function RecapDashboard({ syncRevision = 0, dsclRevision = 0 }) {
   ];
 
   return <div className="dashboard-view recap-view">
-    <section className="dashboard-hero recap-hero">
+    {!dayOnly && <section className="dashboard-hero recap-hero">
       <div><h2>RECAP kiểm kê</h2><p className="dashboard-period-context"><CalendarDays size={16} aria-hidden="true"/>{allPeriods ? 'Toàn bộ kỳ' : month ? `Tháng ${month.split('-').reverse().join('/')}` : 'Chọn tháng kiểm kê'}</p></div>
       <div className="recap-stats">
         {[
@@ -134,9 +134,9 @@ export default function RecapDashboard({ syncRevision = 0, dsclRevision = 0 }) {
           [`Kỳ vượt định mức ${percentage.format(recapLossRate)}`, insights.exceeds],
         ].map(([label, value]) => <div key={label}><small>{label}</small><strong>{frame?.rows ? number.format(value) : '—'}</strong></div>)}
       </div>
-    </section>
+    </section>}
     <section className="panel dashboard-panel">
-      <h2>Bộ lọc</h2>
+      <h2>{dayOnly ? 'Chọn cửa hàng và ngày kiểm kê' : 'Bộ lọc'}</h2>
       <div className="recap-filters">
         <label>Tháng kiểm kê<input type="month" disabled={allPeriods} value={month} onChange={e => { changeFilter(setMonth, e.target.value); resetScope(); }}/></label>
         <label className="recap-check"><input type="checkbox" checked={allPeriods} onChange={e => { changeFilter(setAllPeriods, e.target.checked); resetScope(); }}/> Toàn bộ kỳ</label>
@@ -163,7 +163,7 @@ export default function RecapDashboard({ syncRevision = 0, dsclRevision = 0 }) {
       <Dashboard key={recapRowKey(focusedPeriod)} syncRevision={syncRevision + dsclRevision} scope={focusedPeriod}/>
     </section>}
     {frame?.rows && <>
-      <section className="panel dashboard-panel">
+      {!dayOnly && <section className="panel dashboard-panel">
         <h2>Điểm cần chú ý</h2>
         {insights.missingSap > 0 && <p className="recap-gap"><strong>{number.format(insights.missingSap)} kỳ thiếu SAP.</strong> Bổ sung CLKK và doanh thu theo tháng cho các mã SAP tương ứng.{' '}
           <button type="button" onClick={() => changeFilter(setStatus, 'missing')}>Xem kỳ thiếu SAP</button>
@@ -175,7 +175,7 @@ export default function RecapDashboard({ syncRevision = 0, dsclRevision = 0 }) {
             {row && <><p>{row.ma_ch} · {row.ten_ch} · {date(row.ngay_moi)}</p><button type="button" onClick={() => drillDown(row)}>Xem kỳ này</button></>}
           </article>)}
         </div>
-      </section>
+      </section>}
       <section className="panel dashboard-panel" ref={tableRef}>
         <div className="dashboard-section-heading">
           <h2>Chi tiết cửa hàng và kỳ kiểm kê</h2>
@@ -187,20 +187,20 @@ export default function RecapDashboard({ syncRevision = 0, dsclRevision = 0 }) {
             <option value="hcxl">HCXL cao nhất</option>
           </select></label>
         </div>
-        <p className="dashboard-caption">Chọn tối đa 3 kỳ để so sánh. {selected.length}/3 kỳ đã chọn. {selected.length >= 2 && <a href="#recap-compare">Mở bảng so sánh</a>}</p>
+        {!dayOnly && <p className="dashboard-caption">Chọn tối đa 3 kỳ để so sánh. {selected.length}/3 kỳ đã chọn. {selected.length >= 2 && <a href="#recap-compare">Mở bảng so sánh</a>}</p>}
         <p className="dashboard-caption">Một dòng cho mỗi mã SAP và ngày kiểm kê. Tỷ lệ là CLKK không Fresh chia doanh thu không Fresh của kỳ. Ngày D tạm tính bằng 0.</p>
         {ranked.length ? <>
           <div className="tablewrap recap-table-scroll"><table className="recap-table recap-with-comparison">
-            <thead><tr>{['So sánh', 'Cửa hàng','Ngày kiểm kê','GĐV','QLKV','CLKK MCH3','Doanh thu','Tỷ lệ','GT VĐM','HCXL','Trạng thái','Chi tiết'].map(label => <th scope="col" key={label}>{label}</th>)}</tr></thead>
+            <thead><tr>{[...(!dayOnly ? ['So sánh'] : []), 'Cửa hàng','Ngày kiểm kê','GĐV','QLKV','CLKK MCH3','Doanh thu','Tỷ lệ','GT VĐM','HCXL','Trạng thái','Chi tiết'].map(label => <th scope="col" key={label}>{label}</th>)}</tr></thead>
             <tbody>{ranked.slice(offset, offset + pageSize).map(row => <tr key={recapRowKey(row)} className={highlight === recapRowKey(row) ? 'recap-highlight' : undefined}>
-              <td><input type="checkbox"
+              {!dayOnly && <td><input type="checkbox"
                 aria-label={`So sánh ${row.ma_ch} ngày ${date(row.ngay_moi)}`}
                 checked={selected.includes(recapRowKey(row))}
                 disabled={selected.length >= 3 && !selected.includes(recapRowKey(row))}
                 onChange={event => {
                   const key = recapRowKey(row);
                   setSelected(previous => event.target.checked ? [...previous, key] : previous.filter(item => item !== key));
-                }}/></td>
+                }}/></td>}
               <th scope="row"><strong>{row.ma_ch}</strong><small>{row.ten_ch}</small></th>
               <td>{date(row.ngay_moi)}</td><td>{row.gdv}</td><td>{row.qlkv}</td>
               <td className={Number(row.clkk) < 0 ? 'negative' : undefined}>{fmt(row.clkk)}</td>
@@ -219,7 +219,7 @@ export default function RecapDashboard({ syncRevision = 0, dsclRevision = 0 }) {
           </div>
         </> : <p>Không có kỳ kiểm kê phù hợp với bộ lọc.</p>}
       </section>
-      {filtered.length > 0 && <RecapRankings rows={filtered} selected={selected} revision={dsclRevision + syncRevision} onOpenPeriod={openPeriod}/>}
+      {!dayOnly && filtered.length > 0 && <RecapRankings rows={filtered} selected={selected} revision={dsclRevision + syncRevision} onOpenPeriod={openPeriod}/>}
     </>}
   </div>;
 }
