@@ -15,7 +15,7 @@ const historyDate = (day,elapsed) => {
   return <>{date}<small>{elapsed == null ? 'Sau ngày phân tích' : `${show(elapsed)} ngày trước`}</small></>;
 };
 const inputs = [['stock','Tồn kho SAP ngày D'],['history','Sale_GR đầu tháng (tùy chọn)']];
-const columns = ['Mã và tên hàng','Tồn sổ DSCL','SL chốt','Đơn giá','GT tồn chốt','Nguồn giá','Bán gần nhất','Nhập gần nhất','HSD từ BC','% HSD đã dùng','Ngày hết hạn ước tính','Trạng thái HSD','Rủi ro tồn kho','Kiểm tra'];
+const columns = ['Mã và tên hàng','Tồn sổ DSCL','SL chốt','Đơn giá','GT tồn chốt','Nguồn giá','Bán gần nhất','Nhập gần nhất','HSD từ BC','% HSD đã dùng','Ngày hết hạn ước tính','Trạng thái HSD','Rủi ro tồn kho'];
 
 function summarizeGroups(rows, status) {
   const groups = new Map();
@@ -246,8 +246,8 @@ export default function PostInventoryDashboard({ userId }) {
                 ? <>Không phát sinh NK<small>{row.hasHistory ? 'Thiếu ngày nhập hợp lệ' : 'Chưa khớp Sale_GR'}</small></> : historyDate(row.receiptDay,row.receiptDays),
               row.life===9999 ? '9.999 ngày' : row.life == null ? 'Thiếu HSD trong BC' : show(row.life),
               show(row.usage,pct),row.life===9999 ? 'Không áp dụng' : row.expiryDate?.split('-').reverse().join('/')
-                ?? (row.life == null ? 'Thiếu HSD' : row.receiptDays == null ? 'Thiếu ngày nhập' : '—'),hsdLabel(row),inventoryLabel(row),row.check]
-              .map((value,index)=><td key={columns[index+1]} data-label={columns[index+1]} className={index===columns.length-2 && row.check==='Cần kiểm tra' ? 'post-stock-alert' : undefined}>{value}</td>)}
+                ?? (row.life == null ? 'Thiếu HSD' : row.receiptDays == null ? 'Thiếu ngày nhập' : '—'),hsdLabel(row),inventoryLabel(row)]
+              .map((value,index)=><td key={columns[index+1]} data-label={columns[index+1]}>{value}</td>)}
           </tr>)}</tbody></table></div>
         <div className="recap-pagination"><span>{show(detailRows.length)} dòng</span><div>
           <button type="button" disabled={!page} onClick={()=>setPage(page-1)}>Trước</button>{' '}
