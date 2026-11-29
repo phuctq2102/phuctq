@@ -163,14 +163,16 @@ export default function PostInventoryDashboard({ userId }) {
     && `${row.sku} ${row.name} ${row.group}`.toLowerCase().includes(query))
     .sort((a,b)=>(b.value ?? -Infinity)-(a.value ?? -Infinity) || a.sku.localeCompare(b.sku));
   const matched = listed.filter(row=>row.hasHistory).length;
+  const priceMatches = rows.filter(row=>row.source==='File đơn giá').length;
+  const storeHistoryCount = assignedStore ? (historyFile?.rows ?? []).filter(row=>row.store===assignedStore).length : 0;
   const values = listed.filter(row=>row.value!=null);
   const risks = listed.filter(row=>row.hsdRisk || row.movementRisk);
   const inStock = listed.filter(row=>row.qty>0);
   const hsdLabel = row => row.hsdStatus === 'Chưa khớp Sale_GR'
-    ? (!assignedStore ? 'Chưa chọn CH' : !historyFile ? 'Chưa có Sale_GR tháng này' : row.hsdStatus)
+    ? (!assignedStore ? 'Chưa chọn CH' : !historyFile ? 'Chưa có Sale_GR tháng này' : !storeHistoryCount ? 'Sale_GR thiếu CH' : row.hsdStatus)
     : row.hsdStatus;
   const inventoryLabel = row => !assignedStore ? 'Chưa chọn CH'
-    : !historyFile ? 'Chưa có Sale_GR tháng này' : row.inventoryStatus;
+    : !historyFile ? 'Chưa có Sale_GR tháng này' : !storeHistoryCount ? 'Sale_GR thiếu CH' : row.inventoryStatus;
   const hsdGroups = summarizeGroups(inStock, hsdLabel);
   const movementGroups = summarizeGroups(inStock, inventoryLabel);
   const detailRows = groupFilter ? inStock.filter(row=>
@@ -270,8 +272,11 @@ export default function PostInventoryDashboard({ userId }) {
       {pricesError && <p role="alert">Không đọc được đơn giá dùng chung. {pricesError}</p>}
       {historyLoading && <p role="status">Đang lấy Sale_GR của tháng {historyMonth}…</p>}
       {historyFile && <p className="dashboard-caption">{historyFile.shared ? 'Sale_GR dùng chung' : 'Sale_GR trên trình duyệt này'} · tháng {historyMonth} · {show(historyFile.rows.length)} dòng.</p>}
+      {historyFile && assignedStore && !storeHistoryCount &&
+        <p className="warning" role="status">Sale_GR tháng {historyMonth} chưa có CH {assignedStore}. Hãy tải file Sale_GR có lịch sử của CH này để lấy ngày bán và ngày nhập gần nhất.</p>}
       {historyError && <p role="alert">{historyError}</p>}
-      {!prices && !pricesLoading && <p className="dashboard-caption">Chọn file có cột Article và Đơn giá để định giá SL chốt từ DSCL.</p>}
+      {!prices && !pricesLoading && !pricesError && <p className="warning" role="status">Chưa có file Đơn giá dùng chung. Chọn file Excel có cột Article và Đơn giá ở trên.</p>}
+      {prices && countFile && <p className="dashboard-caption">File Đơn giá khớp {show(priceMatches)}/{show(rows.length)} dòng DSCL theo Article.</p>}
       <p className="dashboard-caption">Đơn giá ghép theo mã hàng. Khi thiếu giá, V10 thử lấy giá trị chênh lệch chia lượng chênh lệch từ DSCL. Nhập CH của DSCL để ghép lịch sử bán và nhập.</p>
       <p className="dashboard-caption">Đơn giá dùng chung cho các cửa hàng. Sale_GR dùng chung theo tháng phân tích. HSD lấy từ BC theo mã hàng.</p>
       {countFile && bc?.file!==countFile && <p role="status">Đang tra HSD trong BC…</p>}
