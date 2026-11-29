@@ -196,11 +196,14 @@ export function summarizePeriodCategories(rows, period, rate) {
     group.net += net;
     group.negative += Math.min(net, 0);
     group.positive += Math.max(net, 0);
-    if (row.doanh_thu != null) group.revenue = (group.revenue ?? 0) + Number(row.doanh_thu);
-    if (row.fresh != null) {
-      const included = !row.fresh || row.thang.slice(0, 7) === monthT;
-      group.value = (group.value ?? 0) + (included ? Number(row.cl_mch3 ?? 0) : 0);
+    const inMonth = row.thang.slice(0, 7) === monthT;
+    if (row.doanh_thu != null && (!row.fresh || inMonth)) {
+      group.revenue = (group.revenue ?? 0) + Number(row.doanh_thu);
     }
+    if (row.fresh != null && (!row.fresh || inMonth) && row.cl_mch3 != null) {
+      group.value = (group.value ?? 0) + Number(row.cl_mch3);
+    }
+    if (row.fresh) group.fresh = true;
     groups.set(key, group);
   }
 

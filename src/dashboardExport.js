@@ -38,9 +38,9 @@ export function buildDashboardWorkbook({ inventory, catalog, summary, overview, 
     ], [39, 35], {1: money});
   }
   if (periodCategories) {
-    add('MCH2 ca ky', ['Ngành hàng', 'Netoff', 'GT MCH3', 'Doanh thu', 'Tỉ lệ MCH2'],
-      periodCategories.departments.map(row => [row.name, row.net, row.value, row.revenue, row.ratio]),
-      [42, 20, 20, 20, 18], {1:money,2:money,3:money,4:'0.00%'});
+    add('MCH2 ca ky', ['Ngành hàng', 'Netoff', 'GT MCH3', 'Doanh thu', 'Tỉ lệ MCH2', 'Phạm vi GT MCH3 và doanh thu'],
+      periodCategories.departments.map(row => [row.name, row.net, row.value, row.revenue, row.ratio, row.fresh ? 'Tháng kiểm kê' : 'Cả kỳ']),
+      [42, 20, 20, 20, 18, 32], {1:money,2:money,3:money,4:'0.00%'});
     add('MCH3 ca ky', ['Ngành hàng', 'Lệch âm', 'Lệch dương', 'Netoff', 'GT MCH3', 'Tỉ lệ MCH3', 'GT VĐM MCH3'],
       periodCategories.categories.map(row => [[row.name, row.parent].filter(Boolean).join(' · '), row.negative, row.positive, row.net, row.value, row.ratio, row.excess]),
       [55, 20, 20, 20, 20, 18, 20], {1:money,2:money,3:money,4:money,5:'0.00%',6:money});

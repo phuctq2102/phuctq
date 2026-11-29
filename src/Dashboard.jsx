@@ -276,7 +276,7 @@ export default function Dashboard({ syncRevision = 0, scope = null }) {
           <dl>
             <div><dt>Netoff</dt><dd className={tone(row.net)}>{money(row.net)}</dd></div>
             <div><dt>GT MCH3</dt><dd className={tone(row.value)}>{row.value == null ? 'N/A' : money(row.value)}</dd></div>
-            <div><dt>Doanh thu</dt><dd>{row.revenue == null ? 'N/A' : money(row.revenue)}</dd></div>
+            <div><dt>{row.fresh ? 'Doanh thu tháng KK' : 'Doanh thu'}</dt><dd>{row.revenue == null ? 'N/A' : money(row.revenue)}</dd></div>
             <div><dt>Tỉ lệ MCH2</dt><dd className={tone(row.ratio)}>{row.ratio == null ? 'N/A' : percent.format(row.ratio)}</dd></div>
           </dl>
         </section>)}
@@ -285,7 +285,7 @@ export default function Dashboard({ syncRevision = 0, scope = null }) {
     <section className="panel dashboard-panel">
       <h2>Kết quả MCH3 (Cả kỳ)</h2>
       {groups.length ? <>
-        <p className="dashboard-caption">Lệch âm và dương cộng từ Netoff MCH3 từng tháng. Tỉ lệ MCH3 = GT MCH3 / doanh thu của nhóm. GT VĐM dùng định mức {percent.format(lossRate)}.</p>
+        <p className="dashboard-caption">Lệch âm và dương cộng từ Netoff MCH3 từng tháng. Tỉ lệ MCH3 = GT MCH3 / doanh thu của nhóm. Với Thực phẩm tươi sống, GT MCH3 và doanh thu lấy theo tháng kiểm kê. GT VĐM dùng định mức {percent.format(lossRate)}.</p>
         <div className="tablewrap dashboard-scroll">
           <table className="dashboard-mch-table">
             <thead><tr>{['Ngành hàng', 'Lệch âm', 'Lệch dương', 'Netoff', 'GT MCH3', 'Tỉ lệ MCH3', 'GT VĐM MCH3'].map(label => <th key={label} scope="col">{label}</th>)}</tr></thead>
