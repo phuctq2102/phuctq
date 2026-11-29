@@ -71,6 +71,7 @@
 
 .dashboard-hero {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 23px;
   padding: clamp(18px, 3vw, 34px);
   border-radius: 22px;
@@ -89,7 +90,7 @@
 .dashboard-period-context { display: flex; align-items: center; gap: 7px; margin: 8px 0 0; color: #c9d9eb; }
 .dashboard-period-picker { display: grid; gap: 5px; color: #c9d9eb; font-size: .875rem; min-width: min(100%, 12rem); max-width: 100%; }
 .dashboard-period-picker select { color: #25214b; background: #fff; max-width: 100%; }
-.dashboard-primary { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+.dashboard-primary { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); width: 100%; gap: 12px; }
 .dashboard-primary > div { display: grid; gap: 13px; align-content: start; padding: clamp(12px, 2vw, 20px); border: 1px solid #c5bbff48; border-radius: 14px; background: #fff1; min-width: 0; }
 .dashboard-primary svg { color: #c5d9f0; }
 .dashboard-primary small, .dashboard-primary strong { display: block; }
@@ -106,15 +107,17 @@
   .dashboard-primary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (max-width: 680px) {
-  .dashboard-primary { grid-template-columns: 1fr; }
-  .dashboard-primary > div { grid-template-columns: 23px minmax(0, 1fr); align-items: center; gap: 12px; }
+  .dashboard-primary > div { padding: 10px; gap: 7px; }
+}
+@media (max-width: 360px) {
+  .dashboard-primary { grid-template-columns: minmax(0, 1fr); }
 }
 @media (prefers-reduced-motion: no-preference) {
   .dashboard-bar span { transition: width .2s ease; }
 }
 
 /* Shared KPI typography and semantic accents for day and month reports. */
-.dashboard-hero :is(.dashboard-primary,.monthly-cards) {
+.dashboard-hero .monthly-cards {
   grid-template-columns: repeat(auto-fit,minmax(min(100%,9.5rem),1fr));
 }
 .dashboard-hero [data-metric] { container-type: inline-size; }
