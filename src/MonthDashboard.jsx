@@ -50,6 +50,31 @@ function RatioBars({ title, points, reference, selectedMonth }) {
   </section>;
 }
 
+function HorizontalBars({ title, points, format, empty, threshold = 0 }) {
+  const maximum = points.reduce((largest, point) => Math.max(largest, point.magnitude ?? 0), threshold * 1.15) || 1;
+  return <section className="panel dashboard-panel monthly-chart">
+    <h2>{title}</h2>
+    {threshold > 0 && <p className="dashboard-caption">Vạch đứt đánh dấu định mức {percent(threshold)}.</p>}
+    {points.length ? <ul className="monthly-chart-list" aria-label={title}>
+      {points.map(point => <li key={point.key}>
+        <div className="monthly-chart-label">
+          <div>{point.onSelect
+            ? <button type="button" className="monthly-link" onClick={point.onSelect}>{point.label}</button>
+            : <span>{point.label}</span>}
+            {point.subtitle && <small>{point.subtitle}</small>}
+          </div>
+          <strong>{format(point.value)}</strong>
+        </div>
+        <div className="monthly-chart-track" aria-hidden="true">
+          {point.magnitude != null && <span className={threshold > 0 && point.magnitude > threshold ? 'monthly-chart-over' : undefined}
+            style={{ width: `${100 * point.magnitude / maximum}%` }}/>}
+          {threshold > 0 && <i style={{ left: `${100 * threshold / maximum}%` }}/>}
+        </div>
+      </li>)}
+    </ul> : empty && <p>{empty}</p>}
+  </section>;
+}
+
 export default function MonthDashboard({ syncRevision = 0 }) {
   const [month,setMonth]=useState(()=>new Intl.DateTimeFormat('sv-SE',{year:'numeric',month:'2-digit',timeZone:'Asia/Bangkok'}).format(new Date()));
   const [director,setDirector]=useState('');
@@ -161,7 +186,12 @@ export default function MonthDashboard({ syncRevision = 0 }) {
       </table></div> : (keys === '[]' || details) && <p>Chưa có giá trị HCXL trong phạm vi.</p>}
     </section>
     <div className="dashboard-split">
-      <RatioBars title="Tỷ lệ thất thoát theo cấp quản lý" points={chartGroups} reference/>
+      <HorizontalBars title="Tỷ lệ thất thoát theo cấp quản lý" format={percent} threshold={monthlyLossRate}
+        empty="Chưa có dữ liệu trong phạm vi."
+        points={[...chartGroups].sort((a, b) => (a.ratio ?? Infinity) - (b.ratio ?? Infinity)).map(row => ({
+          key: row.key, label: row.label, subtitle: row.gdv, value: row.ratio,
+          magnitude: row.ratio == null ? null : Math.max(0, -row.ratio),
+        }))}/>
       <RatioBars title="Xu hướng tỷ lệ thất thoát theo tháng" points={trend} selectedMonth={month}/>
     </div>
     <ManagementTable title="Kết quả theo GĐV" groups={groupsDirector} totals={m} onSelect={row=>{setDirector(row.label);setManager('');setStore('');}}/>
@@ -181,17 +211,19 @@ export default function MonthDashboard({ syncRevision = 0 }) {
       {!periods.length && <p>Chưa có kỳ được đưa vào báo cáo trong phạm vi này.</p>}
     </section>
     <div className="dashboard-split">
-      <section className="panel dashboard-panel"><h2>Top 10 CH vượt định mức</h2>
-        {m.top.length?<ol className="monthly-ranking">{m.top.map(row=><li key={recapRowKey(row)}>
-          <button className="monthly-link" type="button" onClick={()=>{setDirector(row.gdv);setManager(row.qlkv);setStore(row.ma_ch);}}>{row.ma_ch} · {row.ten_ch}</button><strong>{money(row.over)}</strong>
-        </li>)}</ol>:<p>Chưa ghi nhận CH vượt định mức trong phạm vi đủ dữ liệu.</p>}
-      </section>
-      <section className="panel dashboard-panel"><h2>Thất thoát theo nhóm MCH3</h2>
-        {details?.mch3.length ? <div className="tablewrap monthly-mch3"><table className="monthly-table">
-          <thead><tr><th scope="col">MCH3</th><th scope="col">Thất thoát</th></tr></thead>
-          <tbody>{details.mch3.map(row=><tr key={JSON.stringify([row.mch2,row.mch3])}><th scope="row">{row.mch3}<small>{row.mch2}</small></th><td>{money(row.amount)}</td></tr>)}</tbody>
-        </table></div> : (keys === '[]' || details) && <p>Chưa có nhóm MCH3 âm từ các kỳ đủ dữ liệu.</p>}
-      </section>
+      <HorizontalBars title="Top 10 CH vượt định mức" format={money}
+        empty="Chưa ghi nhận CH vượt định mức trong phạm vi đủ dữ liệu."
+        points={m.top.map((row, index) => ({
+          key: recapRowKey(row), label: `${index + 1}. ${row.ma_ch} · ${row.ten_ch}`,
+          value: row.over, magnitude: row.over,
+          onSelect: () => { setDirector(row.gdv); setManager(row.qlkv); setStore(row.ma_ch); },
+        }))}/>
+      <HorizontalBars title="Thất thoát theo nhóm MCH3" format={money}
+        empty={(keys === '[]' || details) ? 'Chưa có nhóm MCH3 âm từ các kỳ đủ dữ liệu.' : null}
+        points={(details?.mch3 ?? []).map(row => ({
+          key: JSON.stringify([row.mch2, row.mch3]), label: row.mch3, subtitle: row.mch2,
+          value: row.amount, magnitude: Math.abs(row.amount),
+        }))}/>
     </div>
     </>}
   </div>;

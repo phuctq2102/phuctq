@@ -21,7 +21,17 @@
 .monthly-track span { display: block; height: 100%; border-radius: inherit; background: #756ad4; }
 .monthly-track .monthly-selected { background: #4036ad; }
 .monthly-track i { position: absolute; top: -.2rem; bottom: -.2rem; border-left: 2px dashed #bd506b; }
-.monthly-ranking { padding-left: 1.6rem; }
-.monthly-ranking li { padding: .65rem 0; border-bottom: 1px solid #eeedf8; }
-.monthly-ranking strong { display: inline-block; margin-left: .7rem; }
 .monthly-mch3 { max-height: 31rem; }
+
+
+.monthly-chart { align-content: start; }
+.monthly-chart-list { list-style: none; display: grid; gap: .85rem; padding: 0 .4rem .3rem 0; margin: .8rem 0 0; max-height: 32rem; overflow: auto; }
+.monthly-chart-list li { min-width: 0; }
+.monthly-chart-label { display: flex; justify-content: space-between; align-items: baseline; gap: .6rem; margin-bottom: .35rem; }
+.monthly-chart-label > div { min-width: 0; overflow-wrap: anywhere; }
+.monthly-chart-label small { display: block; color: #515477; }
+.monthly-chart-label strong { flex-shrink: 0; font-variant-numeric: tabular-nums; }
+.monthly-chart-track { height: .8rem; position: relative; border-radius: .25rem; background: #eeedf8; }
+.monthly-chart-track span { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, #5247b4, #776bd4); }
+.monthly-chart-track .monthly-chart-over { background: linear-gradient(90deg, #9b3454, #bd5471); }
+.monthly-chart-track i { position: absolute; inset-block: -.15rem; border-left: 2px dashed #792440; }
