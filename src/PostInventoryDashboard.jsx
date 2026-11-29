@@ -194,10 +194,10 @@ export default function PostInventoryDashboard({ userId }) {
       formatted ? show(row.value,vnd) : row.value,
       row.source,
       row.noSale ? note('Không phát sinh GD bán',row.hasHistory ? 'Last Sale Date trống hoặc No Sale' : 'Chưa khớp Sale_GR') : displayDate(row.saleDay,row.saleDays),
-      row.noReceipt ? note('Không phát sinh NK',row.hasHistory ? 'Thiếu ngày nhập hợp lệ' : 'Chưa khớp Sale_GR') : displayDate(row.receiptDay,row.receiptDays),
-      row.life ?? 'Thiếu HSD trong BC', row.noReceipt ? 'Không phát sinh NK' : row.usage == null ? (formatted ? '—' : null) : show(row.usage,pct),
+      row.noReceipt ? note('Không phát sinh NK',row.hasHistory ? 'Last GR Date trống' : 'Chưa khớp Sale_GR') : displayDate(row.receiptDay,row.receiptDays),
+      row.life, row.noReceipt ? 'Không phát sinh NK' : row.usage == null ? (formatted ? '—' : null) : show(row.usage,pct),
       row.expiryDate?.split('-').reverse().join('/')
-        ?? (row.life == null ? 'Thiếu HSD' : row.receiptDays == null ? 'Thiếu ngày nhập' : '—'),
+        ?? (row.noReceipt ? 'Không phát sinh NK' : row.receiptDays == null ? 'Thiếu ngày nhập hợp lệ' : '—'),
       hsdLabel(row), inventoryLabel(row),
     ].map((value,index)=>formatted && index===7 && value===9999 ? '9.999 ngày' : value);
   }
@@ -277,8 +277,8 @@ export default function PostInventoryDashboard({ userId }) {
       {historyError && <p role="alert">{historyError}</p>}
       {!prices && !pricesLoading && !pricesError && <p className="warning" role="status">Chưa có file Đơn giá dùng chung. Chọn file Excel có cột Article và Đơn giá ở trên.</p>}
       {prices && countFile && <p className="dashboard-caption">File Đơn giá khớp {show(priceMatches)}/{show(rows.length)} dòng DSCL theo Article.</p>}
-      <p className="dashboard-caption">Đơn giá ghép theo mã hàng. Khi thiếu giá, V10 thử lấy giá trị chênh lệch chia lượng chênh lệch từ DSCL. Nhập CH của DSCL để ghép lịch sử bán và nhập.</p>
-      <p className="dashboard-caption">Đơn giá dùng chung cho các cửa hàng. Sale_GR dùng chung theo tháng phân tích. HSD lấy từ BC theo mã hàng.</p>
+      <p className="dashboard-caption">Đơn giá ghép theo mã hàng. Khi thiếu giá, V10 thử lấy giá trị chênh lệch chia lượng chênh lệch từ DSCL. Nếu vẫn thiếu, dùng đơn giá 0. Nhập CH của DSCL để ghép lịch sử bán và nhập.</p>
+      <p className="dashboard-caption">Đơn giá dùng chung cho các cửa hàng. Sale_GR dùng chung theo tháng phân tích. HSD lấy từ BC theo mã hàng, mặc định 9.999 ngày nếu thiếu.</p>
       {countFile && bc?.file!==countFile && <p role="status">Đang tra HSD trong BC…</p>}
       {bc?.file===countFile && bc?.error && <p role="alert">Không đọc được HSD từ BC. {bc.error}</p>}
       {busy && <p role="status">Đang đọc Excel…</p>}{error && <p role="alert">{error}</p>}
@@ -291,7 +291,7 @@ export default function PostInventoryDashboard({ userId }) {
           <label>Mã hoặc tên hàng<input type="search" value={search} onChange={e=>{setSearch(e.target.value);setPage(0);setGroupFilter(null);}}/></label>
           <label>Trạng thái<select value={filter} onChange={e=>{setFilter(e.target.value);setPage(0);setGroupFilter(null);}}><option value="all">Tất cả</option><option value="cost">Thiếu giá trị tồn</option><option value="risk">Có cờ rủi ro</option><option value="missing">Thiếu dữ liệu</option></select></label>
         </div>
-        <p className="dashboard-caption">Theo bộ lọc hiện tại · Sale_GR khớp {show(matched)}/{show(listed.length)} dòng · Có HSD từ BC: {show(listed.filter(row=>row.life!=null).length)} dòng · Thiếu căn cứ: {show(listed.filter(row=>row.needsData).length)} dòng.</p>
+        <p className="dashboard-caption">Theo bộ lọc hiện tại · Sale_GR khớp {show(matched)}/{show(listed.length)} dòng · Có HSD từ BC: {show(listed.filter(row=>row.hasBcLife).length)} dòng · Thiếu căn cứ: {show(listed.filter(row=>row.needsData).length)} dòng.</p>
         <div className="post-stock-kpis">
           {[
             ['GT tồn chốt đã định giá', values.length ? show(values.reduce((sum,row)=>sum+row.value,0),vnd):'—'],
