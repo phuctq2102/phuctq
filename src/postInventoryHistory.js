@@ -13,3 +13,21 @@ export function monthlySaleHistory(key, file) {
     };
   });
 }
+
+export async function readSharedSaleHistory(supabase, month) {
+  const bucket = supabase.storage.from('v10-sale-gr');
+  const path = `${month}.xlsx`;
+  const { data: files, error: listError } = await bucket.list('',{search:path,limit:10});
+  if (listError) throw listError;
+  if (!files.some(file=>file.name===path)) return null;
+  const { data, error } = await bucket.download(path);
+  if (error) throw error;
+  return data;
+}
+
+export async function saveSharedSaleHistory(supabase, month, file) {
+  const { error } = await supabase.storage.from('v10-sale-gr').upload(`${month}.xlsx`,file,{
+    upsert:true,cacheControl:'0',contentType:'application/octet-stream',
+  });
+  if (error) throw error;
+}

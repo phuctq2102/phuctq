@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { analyzePostInventory, readPostInventory } from './postInventory';
 import './postInventory.css';
 import { supabase } from './supabase';
-import { monthlySaleHistory } from './postInventoryHistory';
+import { monthlySaleHistory, readSharedSaleHistory, saveSharedSaleHistory } from './postInventoryHistory';
 
 const decimal = new Intl.NumberFormat('vi-VN',{maximumFractionDigits:2});
 const vnd = new Intl.NumberFormat('vi-VN',{style:'currency',currency:'VND'});
@@ -50,8 +50,10 @@ export default function PostInventoryDashboard({ userId }) {
   const [sourceStore,setSourceStore] = useState('');
   const [history,setHistory] = useState(null);
   const [historyError,setHistoryError] = useState('');
+  const [historyLoading,setHistoryLoading] = useState(false);
   const [asOf,setAsOf] = useState(()=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Bangkok'}).format(new Date()));
-  const monthKey = asOf ? `${userId}|${asOf.slice(0,7)}` : '';
+  const historyMonth = asOf.slice(0,7);
+  const monthKey = historyMonth ? `${userId}|${historyMonth}` : '';
   useEffect(() => {
     let active = true;
     async function readDscl() {
@@ -77,11 +79,27 @@ export default function PostInventoryDashboard({ userId }) {
   useEffect(() => {
     let active = true;
     setHistoryError('');
-    if (monthKey) monthlySaleHistory(monthKey).then(file => {
-      if (active) setHistory({key:monthKey,file});
-    }).catch(error => {if(active)setHistoryError(error?.message || 'Không đọc được Sale_GR đã lưu.');});
+    setHistoryLoading(Boolean(historyMonth));
+    async function loadMonth() {
+      try {
+        const shared = await readSharedSaleHistory(supabase, historyMonth);
+        if (!active) return;
+        const file = shared
+          ? {name:`Sale_GR · ${historyMonth}`,rows:await readPostInventory(shared,'history'),shared:true}
+          : await monthlySaleHistory(monthKey);
+        if (active) setHistory({key:monthKey,file});
+      } catch (error) {
+        if (active) {
+          setHistory({key:monthKey,file:null});
+          setHistoryError(error?.message || 'Không đọc được Sale_GR của tháng đã chọn.');
+        }
+      } finally {
+        if (active) setHistoryLoading(false);
+      }
+    }
+    if (historyMonth) loadMonth();
     return () => {active=false;};
-  },[monthKey]);
+  },[monthKey,historyMonth]);
   const historyFile = history?.key===monthKey ? history.file : null;
   const stockStores = [...new Set((files.stock?.rows ?? []).map(row=>row.store))].sort();
   const assignedStore = sourceStore;
@@ -138,8 +156,9 @@ export default function PostInventoryDashboard({ userId }) {
       const next=await readPostInventory(file,kind);
       const imported = {name:file.name,rows:next};
       if (kind==='history') {
-        await monthlySaleHistory(monthKey,imported);
-        setHistory({key:monthKey,file:imported});
+        await saveSharedSaleHistory(supabase,historyMonth,file);
+        setHistoryError('');
+        setHistory({key:monthKey,file:{...imported,shared:true}});
       } else {
         setFiles(previous=>({...previous,stock:imported}));
         setSourceStore('');
@@ -156,7 +175,7 @@ export default function PostInventoryDashboard({ userId }) {
       <div className="recap-filters">
       <label>Ngày phân tích<input type="date" value={asOf} disabled={busy} onChange={e=>{setAsOf(e.target.value);setPage(0);}}/></label>
       {inputs.map(([key,label])=><label key={key}>{label}
-        <input type="file" accept=".xlsx,.xls" disabled={busy || (key==='history' && !monthKey)} onChange={e=>load(e,key)}/>
+        <input type="file" accept=".xlsx,.xls" disabled={busy || (key==='history' && (!monthKey || historyLoading))} onChange={e=>load(e,key)}/>
         {(key==='history' ? historyFile : files.stock) && <small>{(key==='history' ? historyFile : files.stock).name}</small>}
       </label>)}
       {stockStores.length>0 && <label>Cửa hàng của DSCL<select value={sourceStore} onChange={e=>{setSourceStore(e.target.value);setStore('');setPage(0);}}>
@@ -164,10 +183,12 @@ export default function PostInventoryDashboard({ userId }) {
       </select></label>}
       </div>
       {stockStores.length>0 && !assignedStore && <p className="dashboard-caption">Chọn CH của DSCL để ghép với tồn kho ngày D.</p>}
+      {historyLoading && <p role="status">Đang lấy Sale_GR của tháng {historyMonth}…</p>}
+      {historyFile && <p className="dashboard-caption">{historyFile.shared ? 'Sale_GR dùng chung' : 'Sale_GR trên trình duyệt này'} · tháng {historyMonth} · {show(historyFile.rows.length)} dòng.</p>}
       {historyError && <p role="alert">{historyError}</p>}
       {!files.stock && <p className="dashboard-caption">Bảng đang hiển thị SL chốt từ DSCL. Chọn file Tồn kho SAP để định giá và chọn cửa hàng để đối chiếu Sale_GR.</p>}
       <p className="dashboard-caption">Giá ưu tiên theo Tồn kho SAP. Khi thiếu giá SAP, V10 lấy giá trị chênh lệch chia lượng chênh lệch của cùng mã trong DSCL nếu suy ra được đơn giá dương.</p>
-      <p className="dashboard-caption">File lịch sử nhận cả Store, Article, Last GR Date, Last Sale Date / Last Sales Date và tên cột tương ứng bằng tiếng Việt. HSD lấy từ BC theo mã sản phẩm. Sale_GR được lưu theo tháng trên trình duyệt này. File tồn ngày D dùng trong phiên đang mở.</p>
+      <p className="dashboard-caption">File lịch sử nhận cả Store, Article, Last GR Date, Last Sale Date / Last Sales Date và tên cột tương ứng bằng tiếng Việt. HSD lấy từ BC theo mã sản phẩm. Sale_GR được lưu dùng chung theo tháng của ngày phân tích. File tồn ngày D dùng trong phiên đang mở.</p>
       {countFile && bc?.file!==countFile && <p role="status">Đang tra HSD trong BC…</p>}
       {bc?.file===countFile && bc?.error && <p role="alert">Không đọc được HSD từ BC. {bc.error}</p>}
       {busy && <p role="status">Đang đọc Excel…</p>}{error && <p role="alert">{error}</p>}
@@ -201,8 +222,8 @@ export default function PostInventoryDashboard({ userId }) {
         <div className="tablewrap"><table className="post-stock-table"><thead><tr>{columns.map(label=><th key={label} scope="col">{label}</th>)}</tr></thead>
           <tbody>{listed.slice(page*30,page*30+30).map(row=><tr key={row.key}>
             <th scope="row">{row.sku} · {row.name}<small>{row.store} · {row.unit} · {row.group}</small></th>
-            {[show(row.book),show(row.qty),show(row.price,unitPrice),show(row.value,vnd),row.source,row.noSale ? 'No Sale' : historyDate(row.saleDay,row.saleDays),historyDate(row.receiptDay,row.receiptDays),row.life===9999 ? 'Không áp dụng' : show(row.life),show(row.usage,pct),row.expiryDate?.split('-').reverse().join('/') ?? '—',row.hsdStatus === 'Chưa khớp Sale_GR' && !assignedStore ? 'Chưa chọn CH' : row.hsdStatus === 'Chưa khớp Sale_GR' && !historyFile ? 'Chưa có Sale_GR tháng này' : row.hsdStatus,
-              !assignedStore ? 'Chưa chọn CH' : !historyFile ? 'Chưa có Sale_GR tháng này' : row.inventoryStatus,row.check]
+            {[show(row.book),show(row.qty),show(row.price,unitPrice),show(row.value,vnd),row.source,row.noSale ? 'No Sale' : historyDate(row.saleDay,row.saleDays),historyDate(row.receiptDay,row.receiptDays),row.life===9999 ? 'Không áp dụng' : show(row.life),show(row.usage,pct),row.expiryDate?.split('-').reverse().join('/') ?? '—',row.hsdStatus === 'Chưa khớp Sale_GR' && !assignedStore ? 'Chưa chọn CH' : row.hsdStatus === 'Chưa khớp Sale_GR' && !historyFile ? (historyLoading ? 'Đang tải Sale_GR' : 'Chưa có Sale_GR tháng này') : row.hsdStatus,
+              !assignedStore ? 'Chưa chọn CH' : !historyFile ? (historyLoading ? 'Đang tải Sale_GR' : 'Chưa có Sale_GR tháng này') : row.inventoryStatus,row.check]
               .map((value,index)=><td key={columns[index+1]} data-label={columns[index+1]} className={index===columns.length-2 && row.check==='Cần kiểm tra' ? 'post-stock-alert' : undefined}>{value}</td>)}
           </tr>)}</tbody></table></div>
         <div className="recap-pagination"><span>{show(listed.length)} dòng</span><div>
