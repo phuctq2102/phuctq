@@ -61,6 +61,7 @@ function PasswordManager({profile,onMessage}){
 }
 
 function App(){const [session,setSession]=useState(null),[profile,setProfile]=useState(null),[mnv,setMnv]=useState(''),[password,setPassword]=useState(''),[tab,setTab]=useState('dscl'),[busy,setBusy]=useState(false),[message,setMessage]=useState(''),[inventoryRevision,setInventoryRevision]=useState(0),[importTable,setImportTable]=useState('dscl'),[upload,setUpload]=useState(null),[uploadBusy,setUploadBusy]=useState(false),[recoveryMode,setRecoveryMode]=useState(()=>window.location.hash.includes('type=recovery')),[recoveryReady,setRecoveryReady]=useState(false),[newPassword,setNewPassword]=useState(''),[confirmPassword,setConfirmPassword]=useState('');const admin=profile?.vai_tro?.toUpperCase()==='ADMIN';
+ const [importFeedback,setImportFeedback]=useState(null);
  const [syncRevision,setSyncRevision]=useState(0);
  const [resetRevision,setResetRevision]=useState(0);
 useEffect(()=>{
@@ -85,8 +86,40 @@ useEffect(()=>{
  return()=>{active=false;subscription.unsubscribe()};
 },[]);
 useEffect(()=>{if(!session){setProfile(null);return;}supabase.from('users').select('*').eq('id',session.user.id).maybeSingle().then(({data,error})=>{setProfile(data);if(error)setMessage(error.message)})},[session]);
-async function chooseFile(e){const file=e.target.files?.[0];e.target.value='';if(!file)return;setUploadBusy(true);setMessage('');try{const parsed=await parseExcel(file,importTable);setUpload(parsed)}catch(err){setUpload(null);setMessage('Không đọc được Excel: '+err.message)}finally{setUploadBusy(false)}}
-async function commitUpload(){if(!upload||!admin)return;setUploadBusy(true);setMessage('');try{const result=await replaceTable(supabase,importTable,upload.rows,(n,total)=>setMessage(`Đang xử lý thay thế ${n}/${total} dòng...`));setMessage(`Đã thay thế ${result} dòng của ${importTable}.`);setUpload(null);setInventoryRevision(value=>value+1)}catch(err){setMessage('Thay thế thất bại: '+err.message+'')}finally{setUploadBusy(false)}}
+async function chooseFile(event) {
+ const file=event.target.files?.[0];
+ event.target.value='';
+ if (!file) return;
+ setUpload(null);
+ setUploadBusy(true);
+ setImportFeedback({text:`Đang đọc ${file.name}…`});
+ try {
+  const parsed=await parseExcel(file,importTable);
+  setUpload({...parsed,filename:file.name});
+  setImportFeedback(null);
+ } catch (error) {
+  setImportFeedback({error:true,text:`${file.name} · ${error.message}`});
+ } finally {
+  setUploadBusy(false);
+ }
+}
+async function commitUpload() {
+ if (!upload || !admin || uploadBusy) return;
+ setUploadBusy(true);
+ setImportFeedback({text:'Đang gửi dữ liệu…'});
+ try {
+  const result=await replaceTable(supabase,upload.table,upload.rows,(count,total)=>{
+   setImportFeedback({text:count===total ? 'Đã tải đủ dòng. Đang lưu vào cơ sở dữ liệu…' : `Đang tải ${count.toLocaleString('vi-VN')}/${total.toLocaleString('vi-VN')} dòng…`});
+  });
+  setImportFeedback({text:`Đã lưu ${result.toLocaleString('vi-VN')} dòng từ ${upload.filename}.`});
+  setUpload(null);
+  setInventoryRevision(value=>value+1);
+ } catch (error) {
+  setImportFeedback({error:true,text:`Lưu ${upload.filename} thất bại. ${error.message}`});
+ } finally {
+  setUploadBusy(false);
+ }
+}
 async function signIn(e){
  e.preventDefault();setBusy(true);setMessage('');
  try{
@@ -154,13 +187,14 @@ return (
      <div className="inventory-tools-content">
       <section className="importpanel-inner">
        <h2>Nhập Excel</h2>
-       <label>Loại dữ liệu <select value={importTable} disabled={uploadBusy} onChange={e=>{setImportTable(e.target.value);setUpload(null)}}>
+       <label>Loại dữ liệu <select value={importTable} disabled={uploadBusy} onChange={e=>{setImportTable(e.target.value);setUpload(null);setImportFeedback(null)}}>
         {IMPORT_TABLES.map(([id,label])=><option key={id} value={id}>{label}</option>)}
        </select></label>
        <p>Dữ liệu cũ của bảng đã chọn sẽ được thay thế khi nhập thành công.</p>
        <input type="file" aria-label="Chọn tệp Excel" accept=".xlsx,.xls" disabled={uploadBusy} onChange={chooseFile}/>
+       {importFeedback && <p className={importFeedback.error ? "warning" : "notice"} role={importFeedback.error ? "alert" : "status"}>{importFeedback.text}</p>}
        {upload?.table===importTable&&<>
-        <p><b>{upload.rows.length.toLocaleString('vi-VN')} dòng</b> hợp lệ · Sheet {upload.sheet}</p>
+        <p><b>{upload.filename}</b> · {upload.rows.length.toLocaleString('vi-VN')} dòng hợp lệ · Sheet {upload.sheet}</p>
         <div className="tablewrap"><table>
          <thead><tr>{upload.columns.map(column=><th key={column}>{labels[column]||column}</th>)}</tr></thead>
          <tbody>{upload.rows.slice(0,5).map((row,index)=><tr key={index}>{upload.columns.map(column=><td key={column}>{String(row[column]??'')}</td>)}</tr>)}</tbody>
@@ -168,7 +202,6 @@ return (
         <div><Button type="button" disabled={uploadBusy} onClick={commitUpload}>Xác nhận thay thế dữ liệu</Button>{' '}
          <Button type="button" variant="outline" disabled={uploadBusy} onClick={()=>setUpload(null)}>Hủy</Button></div>
        </>}
-       {uploadBusy&&<p role="status">Đang xử lý…</p>}
       </section>
       <IndustryImport onSaved={()=>setInventoryRevision(value=>value+1)}/>
       <PeriodManager admin={admin} onMessage={setMessage} onNewPeriod={()=>{setInventoryRevision(value=>value+1);setResetRevision(value=>value+1);setUpload(null)}}/>

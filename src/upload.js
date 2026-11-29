@@ -141,6 +141,7 @@ export async function parseExcel(file, table, { dashboardDscl = false } = {}) {
 
       if (key === 'hsd_ngay') {
         const days = numberValue(value, `Dòng Excel ${index + 1}, HSD`);
+        if (days === 0) return;
         if (!Number.isInteger(days) || days < 1 || days > 2147483647) throw Error(`Dòng Excel ${index + 1}: HSD phải là số ngày nguyên dương.`);
         record[key] = days;
         return;
@@ -151,6 +152,7 @@ export async function parseExcel(file, table, { dashboardDscl = false } = {}) {
         : String(value).trim();
     });
 
+    if (table === 'bc' && !record.barcode) throw Error(`Dòng Excel ${index + 1}: mã ${record.ma_sp ?? 'chưa xác định'} thiếu Barcode.`);
     if (dashboardDscl && !record.ma_ch) throw Error(`Dòng Excel ${index + 1} thiếu mã CH (Nhà máy).`);
     if (!record.ma_sp) throw Error(`Dòng Excel ${index + 1} thiếu mã sản phẩm`);
 
