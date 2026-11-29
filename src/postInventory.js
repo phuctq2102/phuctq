@@ -1,0 +1,91 @@
+import * as XLSX from 'xlsx/xlsx.mjs';
+
+const normalize = value => String(value ?? '').replace(/[đĐ]/g, 'd')
+  .normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase().replace(/[^a-z0-9]+/g, '');
+const code = value => String(value ?? '').trim();
+const number = value => value == null || code(value) === '' || !Number.isFinite(Number(value)) ? null : Number(value);
+const schemas = {
+  count: { store:'Nhà máy',sku:'Vật tư',unit:'Đơn vị đo lường cb',name:'Mô tả vật tư',group:'Nhóm vật tư',
+    qty:'Số lượng được đếm',book:'Số lượng trên sổ',delta:'Lượng chênh lệch',deltaValue:'Số tiền chênh lệch' },
+  stock: { store:'Nhà máy',sku:'Vật tư',unit:'Đơn vị đo lường cb',qty:'Không hạn chế',value:'Gtrị kg giới hạn' },
+  history: { store:'Nhà máy',sku:'Vật tư',sale:'Ngày bán gần nhất',receipt:'Ngày nhập gần nhất',life:'HSD (ngày)' },
+};
+const materialKey = row => JSON.stringify([row.store,row.sku,row.unit]);
+const historyKey = row => JSON.stringify([row.store,row.sku]);
+
+export async function readPostInventory(file, kind) {
+  const book = XLSX.read(await file.arrayBuffer(), { cellDates:true });
+  const schema = schemas[kind];
+  for (const sheet of book.SheetNames) {
+    const grid = XLSX.utils.sheet_to_json(book.Sheets[sheet], { header:1, defval:null });
+    const header = grid.findIndex(row => Object.values(schema).every(label => row.some(cell => normalize(cell) === normalize(label))));
+    if (header < 0) continue;
+    const columns = Object.entries(schema).map(([field,label]) => [field,grid[header].findIndex(cell => normalize(cell) === normalize(label))]);
+    const rows = grid.slice(header+1).map(row => Object.fromEntries(columns.map(([field,i]) => [field,row[i]])))
+      .filter(row => code(row.store) && code(row.sku))
+      .map(row => ({...row,store:code(row.store),sku:code(row.sku),unit:code(row.unit)}));
+    if (rows.length) return rows;
+  }
+  throw new Error(`Không tìm thấy dòng dữ liệu với các cột: ${Object.values(schema).join(', ')}.`);
+}
+
+function dayNumber(value) {
+  if (value == null || value === '') return null;
+  if (typeof value === 'number') return Math.floor(value) - 25569;
+  if (value instanceof Date) return Number.isFinite(+value) ? Math.floor(+value / 86400000) : null;
+  const input = code(value);
+  const vietnamese = input.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+  const day = Date.parse(vietnamese ? `${vietnamese[3]}-${vietnamese[2].padStart(2,'0')}-${vietnamese[1].padStart(2,'0')}` : input);
+  return Number.isFinite(day) ? Math.floor(day / 86400000) : null;
+}
+
+export function analyzePostInventory(count, stock, history, asOf) {
+  const inventory = new Map();
+  for (const row of stock) {
+    const key = materialKey(row);
+    const item = inventory.get(key) ?? {qty:0,value:0,valid:true};
+    const qty = number(row.qty), value = number(row.value);
+    item.valid &&= qty != null && value != null;
+    item.qty += qty ?? 0;
+    item.value += value ?? 0;
+    inventory.set(key,item);
+  }
+  const entries = new Map();
+  for (const row of count) {
+    const key = materialKey(row);
+    const item = entries.get(key) ?? {...row,qty:0,book:0,delta:0,deltaValue:0,missingCount:false,missingBook:false,missingDelta:false};
+    const qty = number(row.qty), book = number(row.book);
+    const delta = number(row.delta) ?? (qty != null && book != null ? qty-book : null);
+    const value = number(row.deltaValue);
+    item.missingCount ||= qty == null;
+    item.missingBook ||= book == null;
+    item.missingDelta ||= delta == null || value == null;
+    item.qty += qty ?? 0;
+    item.book += book ?? 0;
+    item.delta += delta ?? 0;
+    item.deltaValue += value ?? 0;
+    entries.set(key,item);
+  }
+  const historyBySku = new Map(history.map(row => [historyKey(row),row]));
+  const today = dayNumber(asOf);
+  return [...entries].map(([key,item]) => {
+    const sap = inventory.get(key);
+    const sapPrice = sap?.valid && sap.qty ? sap.value / sap.qty : null;
+    const dsclPrice = !item.missingDelta && item.delta ? item.deltaValue / item.delta : null;
+    const price = sapPrice > 0 ? sapPrice : dsclPrice > 0 ? dsclPrice : null;
+    const qty = item.missingCount ? null : item.qty;
+    const value = qty === 0 ? 0 : qty != null && price != null ? qty * price : null;
+    const h = historyBySku.get(historyKey(item));
+    const elapsed = date => {
+      const day = dayNumber(date);
+      return day == null || today == null || day > today ? null : today-day;
+    };
+    const saleDays = elapsed(h?.sale), receiptDays = elapsed(h?.receipt);
+    const life = number(h?.life);
+    const usage = receiptDays != null && life > 0 ? receiptDays / life : null;
+    const expiry = usage == null ? null : usage >= 1 ? 'Hết HSD ước tính' : usage >= .85 ? 'Cận hạn ≥ 85%' : usage >= .70 ? 'Cận hạn ≥ 70%' : usage >= .50 ? 'Cận hạn ≥ 50%' : 'Dưới 50% HSD';
+    const threshold = [365,180,90].find(days => saleDays != null && receiptDays != null && saleDays >= days && receiptDays >= days);
+    const movement = threshold ? `Nghi vấn tồn ảo ≥ ${threshold} ngày` : saleDays != null && saleDays >= 90 ? 'Non-Moving' : null;
+    return {...item,key,qty,book:item.missingBook ? null : item.book,price,source:sapPrice > 0 ? 'SAP' : dsclPrice > 0 ? 'DSCL' : 'Thiếu đơn giá',value,saleDays,receiptDays,usage,expiry,movement};
+  });
+}

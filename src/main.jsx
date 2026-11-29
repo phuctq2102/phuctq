@@ -1,9 +1,10 @@
 import './utilities.css';
 import { Button } from './components/ui/button';
-import { PackageCheck, LogOut, ListChecks, FileCheck2, ClipboardList, LayoutDashboard, Users } from 'lucide-react';
+import { Package, PackageCheck, LogOut, ListChecks, FileCheck2, ClipboardList, LayoutDashboard, Users } from 'lucide-react';
 import PeriodManager from './PeriodManager';
 import InventoryList from './InventoryList';
 import InventoryDashboard from './InventoryDashboard';
+import PostInventoryDashboard from './PostInventoryDashboard';
 import IndustryImport from './IndustryImport';
 import AssignmentTools from './AssignmentTools';
 import Accounts from './Accounts';
@@ -15,6 +16,7 @@ import React,{useEffect,useState} from 'react';import{createRoot}from'react-dom/
 const PAGES=[
  { id:'dscl', label:'Danh sách mã hàng', Icon:ListChecks },
  { id:'dashboard', label:'Báo cáo kiểm kê', Icon:LayoutDashboard, adminOnly:true },
+ { id:'post_stock', label:'Tồn kho sau kiểm kê', Icon:Package, adminOnly:true },
  { id:'final_lines', label:'Final', Icon:FileCheck2, adminOnly:true },
  { id:'clkk', label:'Báo cáo CLKK và Biên bản', Icon:FileCheck2, adminOnly:true },
  { id:'phan_cong', label:'Phân công', Icon:ClipboardList, employeeOnly:true },
@@ -177,6 +179,7 @@ return (
    {currentPage.id==='phan_cong'&&<EmployeeCheck profile={profile} onMessage={setMessage}/>}
    {admin&&<ClkkFolderSync visible={currentPage.id==='clkk'} resetRevision={resetRevision} onSaved={()=>setSyncRevision(value=>value+1)}/>}
    {currentPage.id==='dashboard'&&<InventoryDashboard syncRevision={syncRevision}/>}
+   {currentPage.id==='post_stock'&&<PostInventoryDashboard key={resetRevision}/>}
    {currentPage.id==='final_lines'&&<>
     <Button type="button" variant="outline" onClick={()=>setTab('clkk')}>Mở báo cáo CLKK của kỳ</Button>
     <FinalView/>
