@@ -26,3 +26,14 @@
   .post-stock-table { min-width:930px; }
   .post-stock-table th:first-child { width:17%; }
 }
+
+.post-stock-group {
+  background: transparent;
+  border: 0;
+  color: var(--accent);
+  font-weight: 650;
+  min-height: 0;
+  padding: .12rem .3rem;
+  text-align: left;
+}
+.post-stock-group[aria-pressed="true"] { background: var(--tint); text-decoration: underline; }
