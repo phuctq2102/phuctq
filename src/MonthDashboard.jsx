@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { CalendarDays, Download, Package, Printer, ScanLine, Store, TrendingDown, Wallet, Percent, CircleAlert } from 'lucide-react';
 import { supabase } from './supabase';
 import { prepareRecapRows, recapRowKey } from './recapData';
 import { monthGroups, monthMetrics, monthlyLossRate, splitMonthlyPeriods } from './monthDashboardData';
@@ -16,9 +17,15 @@ const expiryLabels = [
  ['over180','Trên 180 ngày'], ['90to180','90–180 ngày'], ['30to89','30–89 ngày'], ['under30','Dưới 30 ngày, gồm đã hết hạn'], ['unknown','Chưa rõ HSD'],
 ];
 
-function Cards({ labels, values }) {
+function Cards({ labels, values, icons, tones }) {
   return <div className="monthly-cards">
-    {labels.map((label, i) => <div key={label}><small>{label}</small><strong>{values[i]}</strong></div>)}
+    {labels.map((label, i) => {
+      const Icon = icons?.[i];
+      return <div key={label} data-tone={tones?.[i]}>
+        <small>{Icon && <Icon size={15} aria-hidden="true"/>}{label}</small>
+        <strong>{values[i]}</strong>
+      </div>;
+    })}
   </div>;
 }
 
@@ -154,19 +161,32 @@ export default function MonthDashboard({ syncRevision = 0 }) {
     }
   }
 
+  const headingScope = [director, manager, store].filter(Boolean).join(' · ') || 'Tất cả cửa hàng';
+  const ratioOver = m.ratio != null && -m.ratio > monthlyLossRate;
   const canExport = Boolean(periods.length && details && !detailError);
   return <div className="dashboard-view monthly-view" ref={reportRef}>
     <section className="dashboard-hero">
-      <div><h2>Thất thoát kiểm kê theo tháng</h2><p className="dashboard-period-context">Không Fresh · Tháng báo cáo lấy theo ngày D</p></div>
-      <Cards labels={['SL CH KK','Thất thoát MCH3','Doanh thu','CLKK / doanh thu','GT vượt định mức']}
+      <div className="monthly-hero-heading">
+        <div>
+          <p className="monthly-period"><CalendarDays size={15} aria-hidden="true"/> {month ? `Tháng ${month.split('-').reverse().join('/')}` : 'Chọn tháng báo cáo'}</p>
+          <h2>Thất thoát kiểm kê theo tháng</h2>
+          <p className="dashboard-period-context">{headingScope} · Không Fresh</p>
+        </div>
+        {m.ratio != null && <span className="monthly-rate-status" data-tone={ratioOver ? 'loss' : 'good'}>
+          {ratioOver ? 'Tỷ lệ vượt định mức' : 'Tỷ lệ trong định mức'} {percent(monthlyLossRate)}
+        </span>}
+      </div>
+      <Cards labels={['Cửa hàng đã kiểm kê','Thất thoát MCH3','Doanh thu','CLKK / doanh thu','GT vượt định mức']}
+        icons={[Store,TrendingDown,Wallet,Percent,CircleAlert]}
+        tones={[null,m.amount < 0 ? 'loss' : null,null,ratioOver ? 'loss' : null,m.excess > 0 ? 'loss' : null]}
         values={[frame?.rows ? `${m.count} CH` : '—',money(m.amount),money(m.revenue),percent(m.ratio),money(m.excess)]}/>
     </section>
     <section className="panel dashboard-panel">
       <div data-snapshot-hide className="monthly-report-actions">
-        <h2>Phạm vi báo cáo</h2>
+        <h2><ScanLine size={18} aria-hidden="true"/> Phạm vi báo cáo</h2>
         <div>
-          <button type="button" disabled={!canExport} onClick={() => exportMonth(false)}>Tải bản sao HTML</button>
-          <button type="button" disabled={!canExport} onClick={() => exportMonth(true)}>In / Lưu PDF</button>
+          <button type="button" disabled={!canExport} onClick={() => exportMonth(false)}><Download size={16} aria-hidden="true"/> Tải bản sao HTML</button>
+          <button type="button" disabled={!canExport} onClick={() => exportMonth(true)}><Printer size={16} aria-hidden="true"/> In / Lưu PDF</button>
         </div>
       </div>
       {exportError && <p role="alert" data-snapshot-hide>{exportError}</p>}
@@ -197,7 +217,7 @@ export default function MonthDashboard({ syncRevision = 0 }) {
       <p className="dashboard-caption">Mỗi CH nằm trong một khoảng tiền. Tổng vượt định mức là tổng phần vượt của từng CH.</p>
     </section>}
     <section className="panel dashboard-panel">
-      <h2>HCXL đổi trả</h2>
+      <h2><Package size={18} aria-hidden="true"/> HCXL đổi trả</h2>
       {keys!=='[]'&&!details&&!detailError&&<p role="status">Đang tải chi tiết HCXL và MCH3…</p>}
       {detailError&&<p role="alert">Không tải được chi tiết HCXL và MCH3. {detailError}</p>}
       <Cards labels={['CH tồn đọng / CH KK','Tổng GT HCXL','Đổi trả được','Không đổi trả được','Chưa rõ đổi trả']}
