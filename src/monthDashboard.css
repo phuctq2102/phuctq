@@ -101,3 +101,41 @@
 @media (max-width: 700px) {
   .monthly-view .monthly-cards { grid-template-columns: repeat(auto-fit,minmax(min(100%,8.5rem),1fr)); }
 }
+
+.dashboard-view { min-width: 0; max-width: 100%; font-family: Inter, system-ui, sans-serif; }
+.dashboard-view .panel { min-width: 0; }
+.dashboard-view .recap-filters label { min-width: 0; }
+.dashboard-view .recap-filters :is(select,input) { max-width: 100%; min-width: 0; }
+.monthly-view .monthly-table, .dashboard-view .dashboard-mch-table { table-layout: fixed; white-space: normal; }
+.monthly-view .monthly-table :is(th,td), .dashboard-view .dashboard-mch-table :is(th,td) {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+.monthly-category-table th:first-child { width: 3.25rem; }
+.monthly-category-table th:nth-child(2) { width: 19%; }
+.monthly-category-table th:nth-last-child(-n+2) { width: 4.25rem; }
+.monthly-category-table td.monthly-loss { color: var(--report-loss); font-weight: 650; }
+.dashboard-view .dashboard-mch-table th:first-child { width: 23%; }
+
+@media screen and (max-width: 1100px) {
+  .dashboard-view :is(.monthly-category-table,.dashboard-mch-table) { display: block; }
+  .dashboard-view :is(.monthly-category-table,.dashboard-mch-table) thead {
+    position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%);
+  }
+  .dashboard-view :is(.monthly-category-table,.dashboard-mch-table) tbody { display: grid; gap: .55rem; }
+  .dashboard-view :is(.monthly-category-table,.dashboard-mch-table) tr {
+    display: grid; grid-template-columns: repeat(2,minmax(0,1fr));
+    border: 1px solid #dce5ef; border-radius: 10px; overflow: hidden;
+  }
+  .dashboard-view :is(.monthly-category-table,.dashboard-mch-table) th[scope="row"] {
+    width: auto; grid-column: 1 / -1; background: #eaf0f8;
+  }
+  .dashboard-view :is(.monthly-category-table,.dashboard-mch-table) td[data-label] {
+    text-align: left; padding: .4rem .55rem;
+  }
+  .dashboard-view :is(.monthly-category-table,.dashboard-mch-table) td[data-label]::before {
+    content: attr(data-label); display: block; font-size: .75rem; color: #50627b;
+  }
+  .dashboard-view .monthly-row-number { display: none; }
+}

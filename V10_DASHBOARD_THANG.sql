@@ -5,13 +5,26 @@ returns jsonb language sql stable security invoker set search_path = '' as $$
     from jsonb_to_recordset(p_periods) as k(ma_ch text,ngay_moi date,include_clkk boolean)
     where (select public.is_admin())
     group by k.ma_ch,k.ngay_moi
-  ), by_mch3 as (
-    select g.mch2,g.mch3,sum(g.cl_mch3) as amount
+  ), by_store_mch3 as (
+    select k.ma_ch,g.mch2,g.mch3,
+      sum(least(g.cl_goc,0)) as negative,
+      sum(greatest(g.cl_goc,0)) as positive,
+      sum(g.cl_goc) as net,
+      sum(g.cl_mch3) as amount,
+      sum(g.doanh_thu) as revenue
     from keys k
     cross join lateral public.v10_clkk_mch3(k.ma_ch,k.ngay_moi) g
     where k.include_clkk and g.fresh = false
-    group by g.mch2,g.mch3
-    having sum(g.cl_mch3) < 0
+    group by k.ma_ch,g.mch2,g.mch3
+  ), by_mch3 as (
+    select mch2,mch3,sum(negative) as negative,sum(positive) as positive,
+      sum(net) as net,sum(amount) as amount,
+      sum(amount) / nullif(sum(revenue),0) as ratio,
+      sum(least(amount + revenue * 0.003, 0)) filter (where revenue > 0) as excess,
+      count(*) as stores_checked,
+      count(*) filter (where revenue > 0 and amount < -revenue * 0.003) as stores_over
+    from by_store_mch3
+    group by mch2,mch3
   ), handling as (
     select r.thanh_tien,r.doi_tra,
       case when pg_input_is_valid(r.hsd,'date') then r.hsd::date - k.ngay_moi end as days

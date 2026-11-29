@@ -12,6 +12,7 @@ const formatNumber = new Intl.NumberFormat('vi-VN', {maximumFractionDigits:2});
 const money = x => x == null ? '—' : formatMoney.format(x);
 const percent = x => x == null ? '—' : formatPercent.format(x);
 const million = x => x == null ? '—' : formatNumber.format(x/1000000);
+const mch3Columns = ['Lệch âm', 'Lệch dương', 'Netoff', 'GT MCH3', 'Tỷ lệ MCH3', 'GT VĐM MCH3', 'CH VĐM', 'CH KK'];
 const date = value => value.split('-').reverse().join('/');
 const expiryLabels = [
  ['over180','Trên 180 ngày'], ['90to180','90–180 ngày'], ['30to89','30–89 ngày'], ['under30','Dưới 30 ngày, gồm đã hết hạn'], ['unknown','Chưa rõ HSD'],
@@ -237,7 +238,7 @@ export default function MonthDashboard({ syncRevision = 0 }) {
     <div className={store ? undefined : "dashboard-split"}>
       <HorizontalBars title="Top 10 MCH3 thất thoát" format={money}
         empty={(keys === '[]' || details) ? 'Chưa có nhóm MCH3 âm từ các kỳ đủ dữ liệu.' : null}
-        points={mch3Rows.slice(0,10).map(row => ({
+        points={mch3Rows.filter(row => row.amount < 0).slice(0,10).map(row => ({
           key: JSON.stringify([row.mch2, row.mch3]), label: row.mch3, subtitle: row.mch2,
           value: row.amount, magnitude: Math.abs(row.amount),
         }))}/>
@@ -255,12 +256,22 @@ export default function MonthDashboard({ syncRevision = 0 }) {
     </div>
     <section className="panel dashboard-panel">
       <h2>Chi tiết thất thoát theo MCH3</h2>
-      {mch3Rows.length ? <div className="tablewrap monthly-mch3"><table className="monthly-table">
-        <thead><tr><th scope="col">STT</th><th scope="col">MCH3</th><th scope="col">MCH2</th><th scope="col">Thất thoát</th></tr></thead>
-        <tbody>{mch3Rows.map((row,index)=><tr key={JSON.stringify([row.mch2,row.mch3])}>
-          <td>{index+1}</td><th scope="row">{row.mch3}</th><td>{row.mch2}</td><td>{money(row.amount)}</td>
-        </tr>)}</tbody>
-      </table></div> : (keys === '[]' || details) && <p>Chưa có nhóm MCH3 âm từ các kỳ đủ dữ liệu.</p>}
+      <p className="dashboard-caption">Không Fresh · CH KK là số cửa hàng có kết quả cho nhóm. CH VĐM đếm theo định mức 0,30% trên doanh thu nhóm của từng cửa hàng.</p>
+      {mch3Rows.length ? <div className="tablewrap monthly-mch3"><table className="monthly-table monthly-category-table" aria-label="Chi tiết MCH3">
+        <thead><tr><th scope="col">STT</th><th scope="col">Ngành hàng</th>
+          {mch3Columns.map(label=><th key={label} scope="col">{label}</th>)}
+        </tr></thead>
+        <tbody>{mch3Rows.map((row,index)=>{
+          const figures = [row.negative,row.positive,row.net,row.amount,row.ratio,row.excess,row.stores_over,row.stores_checked];
+          return <tr key={JSON.stringify([row.mch2,row.mch3])}>
+            <td className="monthly-row-number">{index+1}</td><th scope="row">{row.mch3}<small>{row.mch2}</small></th>
+            {figures.map((value,column)=><td key={mch3Columns[column]} data-label={mch3Columns[column]}
+              className={column === 6 && value > 0 || column < 6 && value < 0 ? 'monthly-loss' : undefined}>
+              {column === 4 ? percent(value) : column >= 6 ? value ?? '—' : money(value)}
+            </td>)}
+          </tr>;
+        })}</tbody>
+      </table></div> : (keys === '[]' || details) && <p>Chưa có nhóm MCH3 từ các kỳ đủ dữ liệu.</p>}
     </section>
     {showDirector && <ManagementTable title="Kết quả theo GĐV" groups={groupsDirector} totals={m} onSelect={selectDirector}/>}
     {showManager && <ManagementTable title="Kết quả theo QLKV" groups={groupsManager} totals={m} onSelect={selectManager}/>}

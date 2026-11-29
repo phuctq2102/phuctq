@@ -291,12 +291,12 @@ export default function Dashboard({ syncRevision = 0, scope = null }) {
             <thead><tr>{['Ngành hàng', 'Lệch âm', 'Lệch dương', 'Netoff', 'GT MCH3', 'Tỉ lệ MCH3', 'GT VĐM MCH3'].map(label => <th key={label} scope="col">{label}</th>)}</tr></thead>
             <tbody>{groups.map(row => <tr key={JSON.stringify([row.parent, row.name])}>
               <th scope="row">{row.name}<small>{row.parent}</small></th>
-              <td className={tone(row.negative)}>{money(row.negative)}</td>
-              <td className={tone(row.positive)}>{money(row.positive)}</td>
-              <td className={tone(row.net)}>{money(row.net)}</td>
-              <td className={tone(row.value)}>{row.value == null ? 'N/A' : money(row.value)}</td>
-              <td className={tone(row.ratio)}>{row.ratio == null ? 'N/A' : percent.format(row.ratio)}</td>
-              <td className={tone(row.excess)}>{row.excess == null ? 'N/A' : money(row.excess)}</td>
+              <td data-label="Lệch âm" className={tone(row.negative)}>{money(row.negative)}</td>
+              <td data-label="Lệch dương" className={tone(row.positive)}>{money(row.positive)}</td>
+              <td data-label="Netoff" className={tone(row.net)}>{money(row.net)}</td>
+              <td data-label="GT MCH3" className={tone(row.value)}>{row.value == null ? 'N/A' : money(row.value)}</td>
+              <td data-label="Tỷ lệ MCH3" className={tone(row.ratio)}>{row.ratio == null ? 'N/A' : percent.format(row.ratio)}</td>
+              <td data-label="GT VĐM MCH3" className={tone(row.excess)}>{row.excess == null ? 'N/A' : money(row.excess)}</td>
             </tr>)}</tbody>
           </table>
         </div>
