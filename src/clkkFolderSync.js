@@ -31,7 +31,8 @@ async function contentHash(bytes) {
 async function syncFile(kind, file, resetAt, cancelled, activeSchedule, scheduleRows) {
   const config = imports[kind];
   const bytes = await file.arrayBuffer();
-  const key = receiptPrefix + kind + '.' + await contentHash(bytes);
+  const fileKey = kind + '.' + await contentHash(bytes);
+  const key = receiptPrefix + (resetAt ? resetAt + '.' : '') + fileKey;
   const receipts = JSON.parse(localStorage.getItem(key) ?? '[]');
   if (receipts.includes('*') || cancelled()) return {};
   const rows = scheduleRows ?? await readClkkFile({ arrayBuffer: async () => bytes }, config.parse, config);
@@ -78,17 +79,24 @@ export async function syncClkkFolder(directory, cancelled) {
     const issues = [];
     let saved = 0;
     const candidates = [];
+    let recognized = 0;
     for await (const entry of directory.values()) {
       if (cancelled()) return { saved, issues };
       const kind = entry.kind === 'file' && folderFileKind(entry.name);
       if (!kind) continue;
+      recognized++;
       try {
         const file = await entry.getFile();
-        if (file.lastModified > cutoff && Date.now() - file.lastModified >= 2000) candidates.push({ kind, file });
+        if (file.lastModified <= cutoff) {
+          issues.push(`${entry.name}: File có trước lần Reset. Chọn file ở mục nhập thủ công nếu muốn nhập lại.`);
+        } else if (Date.now() - file.lastModified >= 2000) {
+          candidates.push({ kind, file });
+        }
       } catch (error) {
         issues.push(`${entry.name}: ${error.message}`);
       }
     }
+    if (!recognized) issues.push('Không tìm thấy file Excel có tên phù hợp trong thư mục đã chọn. Kiểm tra danh sách tên file bên trên.');
     candidates.sort((a, b) => a.file.lastModified - b.file.lastModified || a.file.name.localeCompare(b.file.name));
     const scheduleFile = candidates.filter(item => item.kind === 'schedule').at(-1)?.file;
     const activeSchedule = new Map();
