@@ -35,7 +35,7 @@ function ManagementTable({ title, groups, totals, onSelect }) {
   const values = row => [row.count, million(row.amount), million(row.revenue), percent(row.ratio), million(row.excess)];
   return <section className="panel dashboard-panel"><h2>{title}</h2>
     <p className="dashboard-caption">Đơn vị triệu đồng. Xếp theo số tiền thất thoát MCH3.</p>
-    <div className="tablewrap"><table className="monthly-table">
+    <div className="tablewrap"><table className="monthly-table monthly-management-table">
       <thead><tr>{['STT','Đơn vị','SL CH KK','Thất thoát MCH3','Doanh thu','Tỷ lệ','Vượt ĐM'].map(label=><th scope="col" key={label}>{label}</th>)}</tr></thead>
       <tbody>{sorted.map((row,i)=><tr key={row.key}><td>{i+1}</td><th scope="row"><button className="monthly-link" type="button" onClick={()=>onSelect(row)}>{row.label}</button>{row.gdv&&<small>{row.gdv}</small>}</th>
         {values(row).map((v,j)=><td key={j}>{v}</td>)}</tr>)}</tbody>

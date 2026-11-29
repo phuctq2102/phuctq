@@ -75,7 +75,7 @@
   padding: clamp(18px, 3vw, 34px);
   border-radius: 22px;
   color: #fff;
-  background: radial-gradient(ellipse at 100% 0%, #554bb1, transparent 60%), #211d49;
+  background: radial-gradient(ellipse at 100% 0%, #254f78, transparent 60%), #14253d;
   box-shadow: 0 12px 24px #24204f25;
 }
 .dashboard-hero-header, .dashboard-section-heading {
@@ -86,14 +86,14 @@
   gap: 14px;
 }
 .dashboard-hero h2 { font-size: clamp(1.65rem, 3vw, 2.5rem); color: #fff; letter-spacing: -.035em; }
-.dashboard-period-context { display: flex; align-items: center; gap: 7px; margin: 8px 0 0; color: #e0ddff; }
-.dashboard-period-picker { display: grid; gap: 5px; color: #e0ddff; font-size: .875rem; min-width: min(100%, 12rem); max-width: 100%; }
+.dashboard-period-context { display: flex; align-items: center; gap: 7px; margin: 8px 0 0; color: #c9d9eb; }
+.dashboard-period-picker { display: grid; gap: 5px; color: #c9d9eb; font-size: .875rem; min-width: min(100%, 12rem); max-width: 100%; }
 .dashboard-period-picker select { color: #25214b; background: #fff; max-width: 100%; }
 .dashboard-primary { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
 .dashboard-primary > div { display: grid; gap: 13px; align-content: start; padding: clamp(12px, 2vw, 20px); border: 1px solid #c5bbff48; border-radius: 14px; background: #fff1; min-width: 0; }
-.dashboard-primary svg { color: #d9d1ff; }
+.dashboard-primary svg { color: #c5d9f0; }
 .dashboard-primary small, .dashboard-primary strong { display: block; }
-.dashboard-primary small { color: #e5e0ff; font-weight: 550; }
+.dashboard-primary small { color: #d0dff0; font-weight: 550; }
 .dashboard-primary strong { margin-top: 5px; font-size: clamp(1.25rem, 2.4vw, 2.1rem); line-height: 1.14; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .dashboard-primary strong.negative { color: #ffbfc8; }
 .dashboard-primary strong.positive { color: #a8f4d4; }
