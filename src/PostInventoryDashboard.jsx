@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { analyzePostInventory, readPostInventory } from './postInventory';
 import './postInventory.css';
+import { exportPostInventory } from './postInventoryExport';
 import { supabase } from './supabase';
 import { monthlySaleHistory, readSharedSaleHistory, saveSharedSaleHistory } from './postInventoryHistory';
 
@@ -43,6 +44,7 @@ function RiskGroups({ title, groups, selected, onSelect }) {
 
 export default function PostInventoryDashboard({ userId }) {
   const [files,setFiles] = useState({});
+  const [exportError,setExportError] = useState('');
   const [busy,setBusy] = useState(false);
   const [error,setError] = useState('');
   const [bc,setBc] = useState(null);
@@ -161,6 +163,57 @@ export default function PostInventoryDashboard({ userId }) {
     setPage(0);
   }
 
+  function detailCells(row, formatted) {
+    const dateText = day => day == null ? null : new Date(day*86400000).toISOString().slice(0,10).split('-').reverse().join('/');
+    const displayDate = (day, elapsed) => formatted ? historyDate(day,elapsed) : dateText(day);
+    const hasScope = assignedStore && historyFile;
+    const missingMatch = hasScope && !row.hasHistory;
+    const note = (label, reason) => formatted ? <>{label}<small>{reason}</small></> : `${label} · ${reason}`;
+    return [
+      formatted ? show(row.book) : row.book,
+      formatted ? show(row.qty) : row.qty,
+      formatted ? show(row.price,unitPrice) : row.price,
+      formatted ? show(row.value,vnd) : row.value,
+      row.source,
+      row.noSale ? 'No Sale' : missingMatch ? note('Không phát sinh GD bán','Chưa khớp Sale_GR') : displayDate(row.saleDay,row.saleDays),
+      row.receiptDays == null && hasScope ? note('Không phát sinh NK',row.hasHistory ? 'Thiếu ngày nhập hợp lệ' : 'Chưa khớp Sale_GR') : displayDate(row.receiptDay,row.receiptDays),
+      row.life ?? 'Thiếu HSD trong BC', row.usage == null ? (formatted ? '—' : null) : show(row.usage,pct),
+      row.life===9999 ? 'Không áp dụng' : row.expiryDate?.split('-').reverse().join('/')
+        ?? (row.life == null ? 'Thiếu HSD' : row.receiptDays == null ? 'Thiếu ngày nhập' : '—'),
+      hsdLabel(row), inventoryLabel(row),
+    ].map((value,index)=>formatted && index===7 && value===9999 ? '9.999 ngày' : value);
+  }
+
+  function exportDetails(format) {
+    setExportError('');
+    const groups = [
+      ['Tình trạng HSD','HSD',hsdLabel],
+      ['Phân loại rủi ro tồn kho','Rủi ro',inventoryLabel],
+    ];
+    const numeric = format==='excel';
+    const money = value => numeric ? value : show(value,vnd);
+    const total = detailRows.filter(row=>row.value!=null);
+    try {
+      exportPostInventory({
+        title:'Báo cáo tồn kho sau kiểm kê',
+        filename:`Ton-kho-sau-kiem-ke_${assignedStore || 'DSCL'}_${asOf || 'chua-chon-ngay'}`,
+        scope:[`Cửa hàng ${assignedStore || 'chưa chọn'} · Ngày phân tích ${asOf?.split('-').reverse().join('/') || 'chưa chọn'}`,
+          `${show(detailRows.length)} dòng${groupFilter ? ` · ${groupFilter.label}` : ''}${query ? ` · Tìm ${search.trim()}` : ''}`,
+          `GT đã định giá ${total.length ? show(total.reduce((sum,row)=>sum+row.value,0),vnd) : '—'} · ${show(detailRows.length-total.length)} dòng chưa định giá`],
+        summary:groups.map(([title,sheet,label])=>({title,sheet,headers:['Nhóm','Dòng còn tồn','GT đã định giá','Dòng chưa định giá'],
+          rows:summarizeGroups(detailRows.filter(row=>row.qty>0),label).map(group=>[group.label,group.count,group.priced ? money(group.value) : null,group.count-group.priced])})),
+        columns:['Mã hàng','Tên hàng','CH','ĐVT',...columns.slice(1)],
+        details:detailRows.map(row=>{
+          const cells=detailCells(row,false);
+          if (!numeric) {cells[2]=show(row.price,unitPrice);cells[3]=show(row.value,vnd);}
+          return [row.sku,row.name,row.store,row.unit,...cells];
+        }),
+      },format);
+    } catch(error) {
+      setExportError(error.message);
+    }
+  }
+
   async function load(event,kind) {
     const file=event.target.files[0];
     event.target.value='';
@@ -232,7 +285,15 @@ export default function PostInventoryDashboard({ userId }) {
         <RiskGroups title="Phân loại rủi ro tồn kho" groups={movementGroups} selected={groupFilter?.type==='inventory' ? groupFilter.label : null} onSelect={label=>toggleGroup('inventory',label)}/>
       </div>
       <section className="panel dashboard-panel">
-        <h2>Chi tiết tồn sau kiểm kê</h2>
+        <div className="dashboard-section-heading">
+          <h2>Chi tiết tồn sau kiểm kê</h2>
+          <div className="dashboard-controls">
+            <button type="button" disabled={!detailRows.length} onClick={()=>exportDetails('excel')}>Xuất Excel</button>
+            <button type="button" className="outline" disabled={!detailRows.length} onClick={()=>exportDetails('html')}>Tải HTML</button>
+            <button type="button" className="outline" disabled={!detailRows.length} onClick={()=>exportDetails('print')}>In / Lưu PDF</button>
+          </div>
+        </div>
+        {exportError && <p role="alert">{exportError}</p>}
         {groupFilter && <div className="dashboard-section-heading">
           <p className="dashboard-caption">Đang xem {groupFilter.label}</p>
           <button type="button" className="outline small" onClick={()=>{setGroupFilter(null);setPage(0);}}>Bỏ lọc nhóm</button>
@@ -240,13 +301,7 @@ export default function PostInventoryDashboard({ userId }) {
         <div className="tablewrap"><table className="post-stock-table"><thead><tr>{columns.map(label=><th key={label} scope="col">{label}</th>)}</tr></thead>
           <tbody>{detailRows.slice(page*30,page*30+30).map(row=><tr key={row.key}>
             <th scope="row">{row.sku} · {row.name}<small>{row.store} · {row.unit} · {row.group}</small></th>
-            {[show(row.book),show(row.qty),show(row.price,unitPrice),show(row.value,vnd),row.source,row.noSale ? 'No Sale' : row.saleDay == null && assignedStore && historyFile && !row.hasHistory
-                ? <>Không phát sinh GD bán<small>Chưa khớp Sale_GR</small></> : historyDate(row.saleDay,row.saleDays),
-              row.receiptDays == null && assignedStore && historyFile
-                ? <>Không phát sinh NK<small>{row.hasHistory ? 'Thiếu ngày nhập hợp lệ' : 'Chưa khớp Sale_GR'}</small></> : historyDate(row.receiptDay,row.receiptDays),
-              row.life===9999 ? '9.999 ngày' : row.life == null ? 'Thiếu HSD trong BC' : show(row.life),
-              show(row.usage,pct),row.life===9999 ? 'Không áp dụng' : row.expiryDate?.split('-').reverse().join('/')
-                ?? (row.life == null ? 'Thiếu HSD' : row.receiptDays == null ? 'Thiếu ngày nhập' : '—'),hsdLabel(row),inventoryLabel(row)]
+            {detailCells(row,true)
               .map((value,index)=><td key={columns[index+1]} data-label={columns[index+1]}>{value}</td>)}
           </tr>)}</tbody></table></div>
         <div className="recap-pagination"><span>{show(detailRows.length)} dòng</span><div>
