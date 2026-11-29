@@ -16,3 +16,13 @@
   .post-stock-table th:first-child { width:auto; grid-column:1/-1; }
   .post-stock-table td::before { content:attr(data-label); display:block; color:var(--muted); font-size:.75rem; }
 }
+.post-stock-risks li { display:grid; gap:.35rem; }
+.post-stock-risks li > div:first-child { display:flex; justify-content:space-between; flex-wrap:wrap; gap:.35rem; }
+.post-stock-risks small { color:var(--muted); }
+.post-stock-bar { height:.4rem; border-radius:4px; background:var(--tint); }
+.post-stock-bar span { display:block; height:100%; border-radius:inherit; background:var(--accent); }
+.post-stock-alert { color:var(--danger); font-weight:750; }
+@media (min-width:1101px) {
+  .post-stock-table { min-width:930px; }
+  .post-stock-table th:first-child { width:17%; }
+}

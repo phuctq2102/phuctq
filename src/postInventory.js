@@ -98,6 +98,22 @@ export function analyzePostInventory(count, stock, history, asOf, shelfLife = ne
     const expiry = usage == null ? null : usage >= 1 ? 'Hết HSD ước tính' : usage >= .85 ? 'Cận hạn ≥ 85%' : usage >= .70 ? 'Cận hạn ≥ 70%' : usage >= .50 ? 'Cận hạn ≥ 50%' : 'Dưới 50% HSD';
     const threshold = [365,180,90].find(days => saleDays != null && receiptDays != null && saleDays >= days && receiptDays >= days);
     const movement = threshold ? `Nghi vấn tồn ảo ≥ ${threshold} ngày` : saleDays != null && saleDays >= 90 ? 'Non-Moving' : null;
-    return {...item,key,qty,book:item.missingBook ? null : item.book,price,source:sapPrice > 0 ? 'SAP' : dsclPrice > 0 ? 'DSCL' : 'Thiếu đơn giá',value,saleDays,receiptDays,hasHistory:Boolean(h),life,usage,expiry,movement};
+    const receiptDay = dayNumber(h?.receipt);
+    const expiryTimestamp = (receiptDay + life) * 86400000;
+    const expiryDate = usage != null && expiryTimestamp <= Date.UTC(9999,11,31)
+      ? new Date(expiryTimestamp).toISOString().slice(0,10) : null;
+    const missingHistory = h ? null : 'Chưa khớp Sale_GR';
+    const hsdStatus = life === 9999 ? 'Không áp dụng'
+      : !(life > 0) ? 'Thiếu HSD trong BC'
+      : expiry ?? missingHistory ?? 'Thiếu ngày nhập hợp lệ';
+    const inventoryStatus = movement ?? missingHistory ?? (saleDays == null ? 'Thiếu ngày bán hợp lệ'
+      : receiptDays == null ? 'Thiếu ngày nhập hợp lệ' : 'Chưa ghi nhận bất thường');
+    const hsdRisk = qty > 0 && usage >= .5;
+    const movementRisk = qty > 0 && Boolean(movement);
+    const needsData = qty == null || (qty > 0 && (value == null || (life !== 9999 && usage == null) || saleDays == null || receiptDays == null));
+    const check = hsdRisk || movementRisk ? 'Cần kiểm tra' : needsData ? 'Thiếu dữ liệu' : qty <= 0 ? 'Không có tồn dương' : 'Chưa ghi nhận bất thường';
+    return {...item,key,qty,book:item.missingBook ? null : item.book,price,
+      source:sapPrice > 0 ? 'SAP' : dsclPrice > 0 ? 'DSCL' : 'Thiếu đơn giá',
+      value,saleDays,receiptDays,hasHistory:Boolean(h),life,usage,expiryDate,hsdStatus,inventoryStatus,hsdRisk,movementRisk,needsData,check};
   });
 }
