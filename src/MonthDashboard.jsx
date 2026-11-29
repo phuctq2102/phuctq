@@ -136,6 +136,8 @@ export default function MonthDashboard({ syncRevision = 0 }) {
   const unknownHcxl=h?.missing>0;
   const detailError=detail?.keys===keys ? detail.error : null;
 
+  const showDirector = !director && !manager && !store;
+  const showManager = !manager && !store;
   const mch3Rows = details?.mch3 ?? [];
   const selectDirector = row => { setDirector(row.label); setManager(''); setStore(''); };
   const selectManager = row => { setDirector(row.gdv); setManager(row.label); setStore(''); };
@@ -185,7 +187,7 @@ export default function MonthDashboard({ syncRevision = 0 }) {
       </details>}
     </section>
     {frame?.rows && <>
-    <section className="panel dashboard-panel">
+    {!store && <section className="panel dashboard-panel">
       <h2>Số cửa hàng theo định mức</h2>
       <h3>Theo tỷ lệ thất thoát</h3>
       <Cards labels={['Trong ĐM ≤ 0,30%','VĐM > 0,30%','VĐM > 0,50%','VĐM > 0,70%','VĐM > 1,00%']} values={m.ratios}/>
@@ -193,7 +195,7 @@ export default function MonthDashboard({ syncRevision = 0 }) {
       <h3>Theo số tiền vượt định mức</h3>
       <Cards labels={['Trong ĐM · 0 ₫','Vượt đến 10 triệu','Trên 10 đến 30 triệu','Trên 30 đến 50 triệu','Trên 50 triệu']} values={m.moneyBands}/>
       <p className="dashboard-caption">Mỗi CH nằm trong một khoảng tiền. Tổng vượt định mức là tổng phần vượt của từng CH.</p>
-    </section>
+    </section>}
     <section className="panel dashboard-panel">
       <h2>HCXL đổi trả</h2>
       {keys!=='[]'&&!details&&!detailError&&<p role="status">Đang tải chi tiết HCXL và MCH3…</p>}
@@ -206,30 +208,30 @@ export default function MonthDashboard({ syncRevision = 0 }) {
         <tbody>{expiryLabels.map(([key,label])=><tr key={key}><th scope="row">{label}</th><td>{money(details.expiry[key]??0)}</td><td>{percent(Number(h.total)>0?Number(details.expiry[key]??0)/Number(h.total):null)}</td></tr>)}</tbody>
       </table></div> : (keys === '[]' || details) && <p>Chưa có giá trị HCXL trong phạm vi.</p>}
     </section>
-      <HorizontalBars title="Tỷ lệ thất thoát theo cấp quản lý" format={percent} threshold={monthlyLossRate}
+    {!store && <HorizontalBars title="Tỷ lệ thất thoát theo cấp quản lý" format={percent} threshold={monthlyLossRate}
         empty="Chưa có dữ liệu trong phạm vi."
         points={[...chartGroups].sort((a, b) => (a.ratio ?? Infinity) - (b.ratio ?? Infinity)).map(row => ({
           key: row.key, label: row.label, subtitle: row.gdv, value: row.ratio,
           magnitude: row.ratio == null ? null : Math.max(0, -row.ratio),
-        }))}/>
-    <div className="dashboard-split">
+        }))}/>}
+    <div className={store ? undefined : "dashboard-split"}>
       <HorizontalBars title="Top 10 MCH3 thất thoát" format={money}
         empty={(keys === '[]' || details) ? 'Chưa có nhóm MCH3 âm từ các kỳ đủ dữ liệu.' : null}
         points={mch3Rows.slice(0,10).map(row => ({
           key: JSON.stringify([row.mch2, row.mch3]), label: row.mch3, subtitle: row.mch2,
           value: row.amount, magnitude: Math.abs(row.amount),
         }))}/>
-      <HorizontalBars title="Top 10 GĐV thất thoát" format={money} points={managementPoints(groupsDirector, selectDirector)}
-        empty="Chưa ghi nhận GĐV có thất thoát."/>
-      <HorizontalBars title="Top 10 QLKV thất thoát" format={money} points={managementPoints(groupsManager, selectManager)}
-        empty="Chưa ghi nhận QLKV có thất thoát."/>
-      <HorizontalBars title="Top 10 CH vượt định mức" format={money}
+      {showDirector && <HorizontalBars title="Top 10 GĐV thất thoát" format={money} points={managementPoints(groupsDirector, selectDirector)}
+        empty="Chưa ghi nhận GĐV có thất thoát."/>}
+      {showDirector && <HorizontalBars title="Top 10 QLKV thất thoát" format={money} points={managementPoints(groupsManager, selectManager)}
+        empty="Chưa ghi nhận QLKV có thất thoát."/>}
+      {!store && <HorizontalBars title="Top 10 CH vượt định mức" format={money}
         empty="Chưa ghi nhận CH vượt định mức trong phạm vi đủ dữ liệu."
         points={m.top.map((row, index) => ({
           key: recapRowKey(row), label: `${index + 1}. ${row.ma_ch} · ${row.ten_ch}`,
           value: row.over, magnitude: row.over,
           onSelect: () => { setDirector(row.gdv); setManager(row.qlkv); setStore(row.ma_ch); },
-        }))}/>
+        }))}/>}
     </div>
     <section className="panel dashboard-panel">
       <h2>Chi tiết thất thoát theo MCH3</h2>
@@ -240,8 +242,8 @@ export default function MonthDashboard({ syncRevision = 0 }) {
         </tr>)}</tbody>
       </table></div> : (keys === '[]' || details) && <p>Chưa có nhóm MCH3 âm từ các kỳ đủ dữ liệu.</p>}
     </section>
-    <ManagementTable title="Kết quả theo GĐV" groups={groupsDirector} totals={m} onSelect={selectDirector}/>
-    <ManagementTable title="Kết quả theo QLKV" groups={groupsManager} totals={m} onSelect={selectManager}/>
+    {showDirector && <ManagementTable title="Kết quả theo GĐV" groups={groupsDirector} totals={m} onSelect={selectDirector}/>}
+    {showManager && <ManagementTable title="Kết quả theo QLKV" groups={groupsManager} totals={m} onSelect={selectManager}/>}
     <section className="panel dashboard-panel">
       <h2>Chi tiết các CH trong báo cáo tháng</h2>
       <div className="tablewrap monthly-mch3"><table className="monthly-table">
