@@ -30,9 +30,9 @@ BEGIN
     END IF;
     -- Cảnh báo: DELETE có thể bị chặn bởi foreign keys từ bảng khác.
     DELETE FROM public.dscl WHERE ma_sp IS NOT NULL;
-    INSERT INTO public.dscl(ma_sp,ten_sp,nganh_hang,nhom_vat_tu,dvt_co_ban,sl_so,sl_dem,gt_chenh_lech)
-    SELECT ma_sp,ten_sp,nganh_hang,nhom_vat_tu,dvt_co_ban,coalesce(sl_so,0),coalesce(sl_dem,0),coalesce(gt_chenh_lech,0)
-    FROM jsonb_to_recordset(p_rows) AS x(ma_sp text,ten_sp text,nganh_hang text,nhom_vat_tu text,dvt_co_ban text,sl_so numeric,sl_dem numeric,gt_chenh_lech numeric);
+    INSERT INTO public.dscl(ma_ch,ma_sp,ten_sp,nganh_hang,nhom_vat_tu,dvt_co_ban,sl_so,sl_dem,gt_chenh_lech)
+    SELECT nullif(upper(btrim(ma_ch)),''),ma_sp,ten_sp,nganh_hang,nhom_vat_tu,dvt_co_ban,coalesce(sl_so,0),coalesce(sl_dem,0),coalesce(gt_chenh_lech,0)
+    FROM jsonb_to_recordset(p_rows) AS x(ma_ch text,ma_sp text,ten_sp text,nganh_hang text,nhom_vat_tu text,dvt_co_ban text,sl_so numeric,sl_dem numeric,gt_chenh_lech numeric);
   ELSIF p_table = 'ct_kv' THEN
     DELETE FROM public.ct_kv WHERE id IS NOT NULL;
     INSERT INTO public.ct_kv(ma_sp,barcode,ten_sp,khu_vuc,dvt_nhap,sl_nhap,sl_dem,sl_so,du_lieu_goc)

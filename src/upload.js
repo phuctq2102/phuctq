@@ -2,12 +2,13 @@ import * as XLSX from 'xlsx';
 import { parseCountTimestamp } from './countRoundTime';
 
 const fields = {
-  dscl: ['ma_sp', 'ten_sp', 'nganh_hang', 'nhom_vat_tu', 'dvt_co_ban', 'sl_so', 'sl_dem', 'gt_chenh_lech'],
+  dscl: ['ma_ch', 'ma_sp', 'ten_sp', 'nganh_hang', 'nhom_vat_tu', 'dvt_co_ban', 'sl_so', 'sl_dem', 'gt_chenh_lech'],
   ct_kv: ['ma_sp', 'barcode', 'ten_sp', 'khu_vuc', 'dvt_nhap', 'sl_nhap', 'sl_dem', 'sl_so', 'round1_at', 'round2_at', 'nguoi_cap_nhat', 'nguoi_cap_nhat_round2'],
   bc: ['ma_sp', 'barcode', 'ten_sp', 'khu_vuc', 'dvt_co_ban', 'sl_dem', 'hsd_ngay'],
 };
 
 const aliases = {
+  ma_ch: ['ma_ch', 'ma ch', 'nha may', 'plant', 'ma sap', 'store'],
   hsd_ngay: ['hsd', 'hsd ngay', 'han su dung ngay'],
   ma_sp: ['ma_sp', 'ma san pham', 'ma sp', 'material', 'vat tu'],
   ten_sp: ['ten_sp', 'ten san pham', 'ten sp', 'mo ta vat tu'],
@@ -79,7 +80,7 @@ export async function parseExcel(file, table, { dashboardDscl = false } = {}) {
   if (headIndex < 0) throw Error('Không tìm thấy cột Mã SP / Mã sản phẩm / Vật tư');
 
   const header = matrix[headIndex];
-  const tableFields = dashboardDscl ? [...fields[table], 'ma_ch'] : fields[table];
+  const tableFields = fields[table];
   const colmap = header.map(value => {
     const field = norm(value).replace(/\b(roud|round)([12])\b/g, '$1 $2');
     if (table === 'bc' && field === 'product id') return 'ma_sp';

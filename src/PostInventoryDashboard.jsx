@@ -65,7 +65,7 @@ function ExpiryChart({title, tone, months, max, selected, onSelect}) {
     <div className="stock-chart-months">{months.map(month=><button type="button" key={month.key}
       aria-pressed={selected===month.key} onClick={()=>onSelect(month.key)}>
       <span className="stock-plot"><strong>{show(month.items.size)} mã</strong>
-        <span className="stock-column" style={{height:`${68*month.items.size/max}px`}}/></span>
+        <span className="stock-column" style={{height:`${140*month.items.size/max}px`}}/></span>
       <span>{month.label}</span><small>{show(month.value,vnd)}</small>
     </button>)}</div>
   </div>;
@@ -94,7 +94,7 @@ export default function PostInventoryDashboard({ userId }) {
         const rows = [];
         for (let offset=0;;offset+=500) {
           const {data,error} = await supabase.from('dscl')
-            .select('ma_sp,ten_sp,nhom_vat_tu,dvt_co_ban,sl_so,sl_dem,gt_chenh_lech')
+            .select('ma_ch,ma_sp,ten_sp,nhom_vat_tu,dvt_co_ban,sl_so,sl_dem,gt_chenh_lech')
             .order('id').range(offset,offset+499);
           if (!active) return;
           if (error) throw error;
@@ -151,9 +151,10 @@ export default function PostInventoryDashboard({ userId }) {
   },[]);
   const historyFile = history?.key===monthKey ? history.file : null;
   const historyStores = [...new Set((historyFile?.rows ?? []).map(row=>row.store))].sort();
-  const assignedStore = sourceStore.trim().toUpperCase();
+  const dsclStores = [...new Set((dscl?.rows ?? []).map(row=>String(row.ma_ch ?? '').trim().toUpperCase()).filter(Boolean))].sort();
+  const assignedStore = dsclStores.length === 1 ? dsclStores[0] : dsclStores.length ? '' : sourceStore.trim().toUpperCase();
   const countFile = useMemo(() => dscl?.rows?.length ? {rows:dscl.rows.map(row=>({
-    store:assignedStore,sku:String(row.ma_sp).trim(),name:row.ten_sp,group:row.nhom_vat_tu,unit:String(row.dvt_co_ban??'').trim(),
+    store:String(row.ma_ch ?? '').trim().toUpperCase() || assignedStore,sku:String(row.ma_sp).trim(),name:row.ten_sp,group:row.nhom_vat_tu,unit:String(row.dvt_co_ban??'').trim(),
     book:row.sl_so,qty:row.sl_dem,deltaValue:row.gt_chenh_lech,
   }))} : null,[dscl,assignedStore]);
   useEffect(() => {
@@ -185,20 +186,20 @@ export default function PostInventoryDashboard({ userId }) {
   const [expanded,setExpanded] = useState(false);
   const [page,setPage] = useState(0);
   const rows = useMemo(()=>countFile
-    ? analyzePostInventory(countFile.rows,prices?.rows ?? [],assignedStore ? historyFile?.rows ?? [] : [],asOf,bc?.file===countFile ? bc.shelfLife : undefined)
+    ? analyzePostInventory(countFile.rows,prices?.rows ?? [],historyFile?.rows ?? [],asOf,bc?.file===countFile ? bc.shelfLife : undefined)
     : [],[countFile,prices,assignedStore,historyFile,asOf,bc]);
   const scope = rows.filter(row=>!store || row.store===store);
   const query = search.trim().toLowerCase();
   const listed = scope.filter(row=>`${row.sku} ${row.name} ${row.group}`.toLowerCase().includes(query))
     .sort((a,b)=>(b.value ?? -Infinity)-(a.value ?? -Infinity) || a.sku.localeCompare(b.sku));
   const priceMatches = rows.filter(row=>row.source==='File đơn giá').length;
-  const storeHistoryCount = assignedStore ? (historyFile?.rows ?? []).filter(row=>row.store===assignedStore).length : 0;
+  const missingStoreHistory = assignedStore && !historyStores.includes(assignedStore);
   const inStock = listed.filter(row=>row.qty>0);
   const hsdLabel = row => row.hsdStatus === 'Chưa khớp Sale_GR'
-    ? (!assignedStore ? 'Chưa chọn CH' : !historyFile ? 'Chưa có Sale_GR tháng này' : !storeHistoryCount ? 'Sale_GR thiếu CH' : row.hsdStatus)
+    ? (!row.store ? 'Chưa xác định CH' : !historyFile ? 'Chưa có Sale_GR tháng này' : !historyStores.includes(row.store) ? 'Sale_GR thiếu CH' : row.hsdStatus)
     : row.hsdStatus;
-  const inventoryLabel = row => !assignedStore ? 'Chưa chọn CH'
-    : !historyFile ? 'Chưa có Sale_GR tháng này' : !storeHistoryCount ? 'Sale_GR thiếu CH' : row.inventoryStatus;
+  const inventoryLabel = row => !row.store ? 'Chưa xác định CH'
+    : !historyFile ? 'Chưa có Sale_GR tháng này' : !historyStores.includes(row.store) ? 'Sale_GR thiếu CH' : row.inventoryStatus;
   const hsdGroup = row => row.receiptDays == null ? 'Thiếu dữ liệu nhập hàng'
     : row.usage >= 1 ? 'Hết HSD ước tính'
     : row.usage >= .70 ? 'Cận hạn ≥ 70%'
@@ -256,8 +257,8 @@ export default function PostInventoryDashboard({ userId }) {
     try {
       exportPostInventory({
         title:'Báo cáo tồn kho sau kiểm kê',
-        filename:`Ton-kho-sau-kiem-ke_${assignedStore || 'DSCL'}_${asOf || 'chua-chon-ngay'}`,
-        scope:[`Cửa hàng ${assignedStore || 'chưa chọn'} · Ngày phân tích ${asOf?.split('-').reverse().join('/') || 'chưa chọn'}`,
+        filename:`Ton-kho-sau-kiem-ke_${store || assignedStore || 'DSCL'}_${asOf || 'chua-chon-ngay'}`,
+        scope:[`Cửa hàng ${store || assignedStore || 'tất cả'} · Ngày phân tích ${asOf?.split('-').reverse().join('/') || 'chưa chọn'}`,
           `${show(detailRows.length)} dòng${groupFilter ? ` · ${groupFilter.label}` : ''}${query ? ` · Tìm ${search.trim()}` : ''}`,
           `GT đã định giá ${total.length ? show(total.reduce((sum,row)=>sum+row.value,0),vnd) : '—'} · ${show(detailRows.length-total.length)} dòng chưa định giá`],
         summary:groups.map(([title,sheet,label])=>({title,sheet,headers:['Nhóm','Dòng còn tồn','GT đã định giá','Dòng chưa định giá'],
@@ -310,31 +311,31 @@ export default function PostInventoryDashboard({ userId }) {
         <input type="file" accept=".xlsx,.xls" disabled={busy || (key==='history' ? !monthKey || historyLoading : pricesLoading)} onChange={e=>load(e,key)}/>
         {(key==='history' ? historyFile : prices) && <small>{(key==='history' ? historyFile : prices).name}</small>}
       </label>)}
-      <label>CH của DSCL<input list="post-stock-history-stores" value={sourceStore} placeholder="Nhập mã CH" maxLength={12}
-        onChange={e=>{setSourceStore(e.target.value);setStore('');setPage(0);setGroupFilter(null);}}/></label>
+      {!!dscl?.rows?.length && !dsclStores.length && <label>CH của DSCL cũ<input list="post-stock-history-stores" value={sourceStore} placeholder="Nhập mã CH" maxLength={12}
+        onChange={e=>{setSourceStore(e.target.value);setStore('');setPage(0);setGroupFilter(null);}}/></label>}
       <datalist id="post-stock-history-stores">{historyStores.map(key=><option key={key} value={key}/>)}</datalist>
       </div>
       {pricesLoading && <p role="status">Đang lấy file đơn giá dùng chung…</p>}
       {pricesError && <p role="alert">Không đọc được đơn giá dùng chung. {pricesError}</p>}
       {historyLoading && <p role="status">Đang lấy Sale_GR của tháng {historyMonth}…</p>}
       {historyFile && <p className="dashboard-caption">{historyFile.shared ? 'Sale_GR dùng chung' : 'Sale_GR trên trình duyệt này'} · tháng {historyMonth} · {show(historyFile.rows.length)} dòng.</p>}
-      {historyFile && assignedStore && !storeHistoryCount &&
+      {historyFile && missingStoreHistory &&
         <p className="warning" role="status">Sale_GR tháng {historyMonth} chưa có CH {assignedStore}. Hãy tải file Sale_GR có lịch sử của CH này để lấy ngày bán và ngày nhập gần nhất.</p>}
       {historyError && <p role="alert">{historyError}</p>}
       {!prices && !pricesLoading && !pricesError && <p className="warning" role="status">Chưa có file Đơn giá dùng chung. Chọn file Excel có cột Article và Đơn giá ở trên.</p>}
       {prices && countFile && <p className="dashboard-caption">File Đơn giá khớp {show(priceMatches)}/{show(rows.length)} dòng DSCL theo Article.</p>}
-      <p className="dashboard-caption">Đơn giá ghép theo mã hàng. Khi thiếu giá, V10 thử lấy giá trị chênh lệch chia lượng chênh lệch từ DSCL. Nếu vẫn thiếu, dùng đơn giá 0. Nhập CH của DSCL để ghép lịch sử bán và nhập.</p>
+      <p className="dashboard-caption">Đơn giá ghép theo mã hàng. Khi thiếu giá, V10 thử lấy giá trị chênh lệch chia lượng chênh lệch từ DSCL. Nếu vẫn thiếu, dùng đơn giá 0. V10 ghép lịch sử bán và nhập theo mã CH trong DSCL.</p>
       <p className="dashboard-caption">Đơn giá dùng chung cho các cửa hàng. Sale_GR dùng chung theo tháng phân tích. HSD lấy từ BC theo mã hàng, mặc định 9.999 ngày nếu thiếu.</p>
       {countFile && bc?.file!==countFile && <p role="status">Đang tra HSD trong BC…</p>}
       {bc?.file===countFile && bc?.error && <p role="alert">Không đọc được HSD từ BC. {bc.error}</p>}
       {busy && <p role="status">Đang đọc Excel…</p>}{error && <p role="alert">{error}</p>}
     </details>
     {!!rows.length && <>
-      <div className="stock-filters">
-        <select aria-label="Cửa hàng" value={store} onChange={e=>{setStore(e.target.value);setHsdFilter('');setRiskFilter('');setPage(0);setGroupFilter(null);}}>
+      <div className={`stock-filters${dsclStores.length>1 ? " stock-filters--stores" : ""}`}>
+        {dsclStores.length>1 && <select aria-label="Cửa hàng" value={store} onChange={e=>{setStore(e.target.value);setHsdFilter('');setRiskFilter('');setPage(0);setGroupFilter(null);}}>
           <option value="">{assignedStore ? `Cửa hàng ${assignedStore}` : 'Tất cả cửa hàng'}</option>
-          {[...new Set(rows.map(row=>row.store).filter(key=>key && key!==assignedStore))].sort().map(key=><option key={key} value={key}>Cửa hàng {key}</option>)}
-        </select>
+          {dsclStores.map(key=><option key={key} value={key}>Cửa hàng {key}</option>)}
+        </select>}
         <select aria-label="Trạng thái HSD" value={hsdFilter} onChange={e=>{setHsdFilter(e.target.value);setPage(0);setGroupFilter(null);}}>
           <option value="">Trạng thái HSD</option>{hsdOptions.map(label=><option key={label}>{label}</option>)}
         </select>
