@@ -162,6 +162,7 @@ export default function RecapDashboard({ dayOnly = false, syncRevision = 0, dscl
       </div>
       <Dashboard key={recapRowKey(focusedPeriod)} syncRevision={syncRevision + dsclRevision} scope={focusedPeriod}/>
     </section>}
+    {dayOnly && !focusedPeriod && <Dashboard syncRevision={syncRevision}/>}
     {frame?.rows && <>
       {!dayOnly && <section className="panel dashboard-panel">
         <h2>Điểm cần chú ý</h2>
