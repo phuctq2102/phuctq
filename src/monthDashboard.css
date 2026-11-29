@@ -15,12 +15,6 @@
 .monthly-table th small { display: block; font-weight: normal; }
 .monthly-table tfoot { font-weight: 700; background: #f0effa; }
 .monthly-link { background: transparent; color: #3c38a2; padding: 0; text-align: left; text-decoration: underline; text-underline-offset: .2em; }
-.monthly-point { display: grid; grid-template-columns: minmax(6rem, 1fr) minmax(3rem, 1.4fr) minmax(4.25rem, auto); align-items: center; gap: .6rem; padding: .5rem 0; }
-.monthly-point strong { text-align: right; }
-.monthly-track { position: relative; height: .65rem; border-radius: 1rem; background: #eeedf8; }
-.monthly-track span { display: block; height: 100%; border-radius: inherit; background: #756ad4; }
-.monthly-track .monthly-selected { background: #4036ad; }
-.monthly-track i { position: absolute; top: -.2rem; bottom: -.2rem; border-left: 2px dashed #bd506b; }
 .monthly-mch3 { max-height: 31rem; }
 
 
@@ -35,3 +29,5 @@
 .monthly-chart-track span { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, #5247b4, #776bd4); }
 .monthly-chart-track .monthly-chart-over { background: linear-gradient(90deg, #9b3454, #bd5471); }
 .monthly-chart-track i { position: absolute; inset-block: -.15rem; border-left: 2px dashed #792440; }
+
+.monthly-table th[scope="row"], .monthly-table thead th:nth-child(2) { text-align: left; white-space: normal; }
