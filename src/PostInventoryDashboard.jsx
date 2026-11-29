@@ -31,15 +31,44 @@ function summarizeGroups(rows, status) {
 }
 
 function RiskGroups({ title, groups, selected, onSelect }) {
-  const max = Math.max(1,...groups.map(group=>group.value));
-  return <section className="panel dashboard-panel">
-    <h2>{title}</h2>
-    {groups.length ? <ul className="post-stock-risks">{groups.map(group=><li key={group.label}>
-      <div><button type="button" className="post-stock-group" aria-pressed={selected===group.label} onClick={()=>onSelect(group.label)}>{group.label}</button><strong>{show(group.count)} dòng · {group.priced ? show(group.value,vnd) : 'Thiếu giá'}</strong></div>
-      {group.priced > 0 && <div className="post-stock-bar" aria-hidden="true"><span style={{width:`${100*group.value/max}%`}}/></div>}
-      {group.priced < group.count && <small>{show(group.count-group.priced)} dòng chưa định giá</small>}
-    </li>)}</ul> : <p className="dashboard-caption">Không có hàng còn tồn trong phạm vi lọc.</p>}
+  return <section className="panel dashboard-panel stock-card">
+    <div className="stock-heading"><h2>{title}</h2><span>Số mã còn tồn</span></div>
+    <div className="stock-tiles">{groups.map(group=>
+      <button type="button" key={group.label} className="stock-tile" aria-pressed={selected===group.label} onClick={()=>onSelect(group.label)}>
+        <span>{group.label}</span><strong>{show(group.count)}</strong>
+      </button>)}</div>
+    {!groups.length && <p className="dashboard-caption">Không có hàng còn tồn trong phạm vi lọc.</p>}
   </section>;
+}
+
+function expiryMonths(rows, asOf, firstOffset, expired) {
+  const [year, month] = asOf.split('-').map(Number);
+  if (!year || !month) return [];
+  const months = Array.from({length:6}, (_, index) => {
+    const key = new Date(Date.UTC(year,month-1+firstOffset+index,1)).toISOString().slice(0,7);
+    return {key, label:key.slice(5)+'/'+key.slice(0,4), items:new Set(), value:0};
+  });
+  const byMonth = new Map(months.map(month=>[month.key,month]));
+  for (const row of rows) {
+    if (!row.expiryDate || (row.expiryDate<=asOf)!==expired) continue;
+    const month = byMonth.get(row.expiryDate.slice(0,7));
+    if (!month) continue;
+    month.items.add(JSON.stringify([row.store,row.sku]));
+    month.value += row.value ?? 0;
+  }
+  return months;
+}
+
+function ExpiryChart({title, tone, months, max, selected, onSelect}) {
+  return <div className={`stock-chart stock-chart--${tone}`}>
+    <h3>{title}</h3>
+    <div className="stock-chart-months">{months.map(month=><button type="button" key={month.key}
+      aria-pressed={selected===month.key} onClick={()=>onSelect(month.key)}>
+      <span className="stock-plot"><strong>{show(month.items.size)} mã</strong>
+        <span className="stock-column" style={{height:`${68*month.items.size/max}px`}}/></span>
+      <span>{month.label}</span><small>{show(month.value,vnd)}</small>
+    </button>)}</div>
+  </div>;
 }
 
 export default function PostInventoryDashboard({ userId }) {
@@ -150,33 +179,46 @@ export default function PostInventoryDashboard({ userId }) {
   },[countFile]);
   const [store,setStore] = useState('');
   const [search,setSearch] = useState('');
-  const [filter,setFilter] = useState('all');
   const [groupFilter,setGroupFilter] = useState(null);
+  const [hsdFilter,setHsdFilter] = useState('');
+  const [riskFilter,setRiskFilter] = useState('');
+  const [expanded,setExpanded] = useState(false);
   const [page,setPage] = useState(0);
   const rows = useMemo(()=>countFile
     ? analyzePostInventory(countFile.rows,prices?.rows ?? [],assignedStore ? historyFile?.rows ?? [] : [],asOf,bc?.file===countFile ? bc.shelfLife : undefined)
     : [],[countFile,prices,assignedStore,historyFile,asOf,bc]);
   const scope = rows.filter(row=>!store || row.store===store);
   const query = search.trim().toLowerCase();
-  const listed = scope.filter(row=>(filter==='all' || (filter==='cost' && row.value==null) ||
-      (filter==='risk' && (row.hsdRisk || row.movementRisk)) || (filter==='missing' && row.needsData))
-    && `${row.sku} ${row.name} ${row.group}`.toLowerCase().includes(query))
+  const listed = scope.filter(row=>`${row.sku} ${row.name} ${row.group}`.toLowerCase().includes(query))
     .sort((a,b)=>(b.value ?? -Infinity)-(a.value ?? -Infinity) || a.sku.localeCompare(b.sku));
-  const matched = listed.filter(row=>row.hasHistory).length;
   const priceMatches = rows.filter(row=>row.source==='File đơn giá').length;
   const storeHistoryCount = assignedStore ? (historyFile?.rows ?? []).filter(row=>row.store===assignedStore).length : 0;
-  const values = listed.filter(row=>row.value!=null);
-  const risks = listed.filter(row=>row.hsdRisk || row.movementRisk);
   const inStock = listed.filter(row=>row.qty>0);
   const hsdLabel = row => row.hsdStatus === 'Chưa khớp Sale_GR'
     ? (!assignedStore ? 'Chưa chọn CH' : !historyFile ? 'Chưa có Sale_GR tháng này' : !storeHistoryCount ? 'Sale_GR thiếu CH' : row.hsdStatus)
     : row.hsdStatus;
   const inventoryLabel = row => !assignedStore ? 'Chưa chọn CH'
     : !historyFile ? 'Chưa có Sale_GR tháng này' : !storeHistoryCount ? 'Sale_GR thiếu CH' : row.inventoryStatus;
-  const hsdGroups = summarizeGroups(inStock, hsdLabel);
-  const movementGroups = summarizeGroups(inStock, inventoryLabel);
-  const detailRows = groupFilter ? inStock.filter(row=>
-    (groupFilter.type==='hsd' ? hsdLabel(row) : inventoryLabel(row))===groupFilter.label) : listed;
+  const hsdGroup = row => row.receiptDays == null ? 'Thiếu dữ liệu nhập hàng'
+    : row.usage >= 1 ? 'Hết HSD ước tính'
+    : row.usage >= .70 ? 'Cận hạn ≥ 70%'
+    : row.usage >= .50 ? 'Cận hạn 50%–dưới 70%'
+    : row.life === 9999 ? 'Bình thường' : 'Cận hạn dưới 50%';
+  const movementGroup = row => row.noSale ? 'Không phát sinh GD bán' : inventoryLabel(row);
+  const hsdOptions = summarizeGroups(inStock, hsdGroup).map(group=>group.label);
+  const riskOptions = summarizeGroups(inStock, movementGroup).map(group=>group.label);
+  const filteredStock = inStock.filter(row=>(!hsdFilter || hsdGroup(row)===hsdFilter)
+    && (!riskFilter || movementGroup(row)===riskFilter));
+  const hsdGroups = summarizeGroups(filteredStock, hsdGroup);
+  const movementGroups = summarizeGroups(filteredStock, movementGroup);
+  const expiredMonths = expiryMonths(filteredStock, asOf, -5, true);
+  const upcomingMonths = expiryMonths(filteredStock, asOf, 1, false);
+  const chartMax = Math.max(1,...[...expiredMonths,...upcomingMonths].map(month=>month.items.size));
+  const detailRows = groupFilter ? filteredStock.filter(row=>{
+    if (groupFilter.type==='hsd') return hsdGroup(row)===groupFilter.label;
+    if (groupFilter.type==='inventory') return movementGroup(row)===groupFilter.label;
+    return row.expiryDate?.startsWith(groupFilter.label) && (row.expiryDate<=asOf)===(groupFilter.type==='expired');
+  }) : filteredStock;
 
   function toggleGroup(type,label) {
     setGroupFilter(previous=>previous?.type===type && previous.label===label ? null : {type,label});
@@ -255,8 +297,12 @@ export default function PostInventoryDashboard({ userId }) {
   }
 
   return <div className="dashboard-view post-stock">
-    <section className="panel dashboard-panel">
-      <h2>Nguồn dữ liệu</h2>
+    <header className="stock-hero">
+      <h2>Tồn kho sau kiểm kê</h2>
+      <p>{store || assignedStore ? `Cửa hàng ${store || assignedStore}` : 'Tất cả cửa hàng'} · Ngày phân tích {asOf.split('-').reverse().join('/') || '—'}</p>
+    </header>
+    <details className="panel dashboard-panel stock-source">
+      <summary>Nguồn dữ liệu</summary>
       <p className="dashboard-caption">DSCL lấy từ Danh sách mã hàng: {dscl?.error ? dscl.error : !dscl ? 'Đang đọc…' : `${show(dscl.rows.length)} dòng`}.</p>
       <div className="recap-filters">
       <label>Ngày phân tích<input type="date" value={asOf} disabled={busy} onChange={e=>{setAsOf(e.target.value);setPage(0);setGroupFilter(null);}}/></label>
@@ -282,35 +328,36 @@ export default function PostInventoryDashboard({ userId }) {
       {countFile && bc?.file!==countFile && <p role="status">Đang tra HSD trong BC…</p>}
       {bc?.file===countFile && bc?.error && <p role="alert">Không đọc được HSD từ BC. {bc.error}</p>}
       {busy && <p role="status">Đang đọc Excel…</p>}{error && <p role="alert">{error}</p>}
-    </section>
+    </details>
     {!!rows.length && <>
-      <section className="panel dashboard-panel">
-        <h2>Tồn kho đã chốt</h2>
-        <div className="recap-filters">
-          <label>Cửa hàng<select value={store} onChange={e=>{setStore(e.target.value);setPage(0);setGroupFilter(null);}}><option value="">Tất cả</option>{[...new Set(rows.map(r=>r.store).filter(Boolean))].sort().map(key=><option key={key}>{key}</option>)}</select></label>
-          <label>Mã hoặc tên hàng<input type="search" value={search} onChange={e=>{setSearch(e.target.value);setPage(0);setGroupFilter(null);}}/></label>
-          <label>Trạng thái<select value={filter} onChange={e=>{setFilter(e.target.value);setPage(0);setGroupFilter(null);}}><option value="all">Tất cả</option><option value="cost">Thiếu giá trị tồn</option><option value="risk">Có cờ rủi ro</option><option value="missing">Thiếu dữ liệu</option></select></label>
-        </div>
-        <p className="dashboard-caption">Theo bộ lọc hiện tại · Sale_GR khớp {show(matched)}/{show(listed.length)} dòng · Có HSD từ BC: {show(listed.filter(row=>row.hasBcLife).length)} dòng · Thiếu căn cứ: {show(listed.filter(row=>row.needsData).length)} dòng.</p>
-        <div className="post-stock-kpis">
-          {[
-            ['GT tồn chốt đã định giá', values.length ? show(values.reduce((sum,row)=>sum+row.value,0),vnd):'—'],
-            ['Mã/CH có tồn dương',show(listed.filter(row=>row.qty>0).length)],
-            ['Mã/CH chưa có giá trị tồn',show(listed.length-values.length)],
-            ['Dòng có cảnh báo',show(risks.length)],
-            ['GT tồn có cảnh báo', risks.some(row=>row.value!=null) ? show(risks.reduce((sum,row)=>sum+(row.value??0),0),vnd) : '—'],
-          ].map(([label,value])=><div key={label}><small>{label}</small><strong>{value}</strong></div>)}
-        </div>
-        <p className="dashboard-caption">SL chốt lấy từ cột Số lượng được đếm. Giá trị tồn chốt = SL đã đếm × đơn giá.</p>
-      </section>
-      <div className="dashboard-split">
-        <RiskGroups title="Tình trạng HSD" groups={hsdGroups} selected={groupFilter?.type==='hsd' ? groupFilter.label : null} onSelect={label=>toggleGroup('hsd',label)}/>
-        <RiskGroups title="Phân loại rủi ro tồn kho" groups={movementGroups} selected={groupFilter?.type==='inventory' ? groupFilter.label : null} onSelect={label=>toggleGroup('inventory',label)}/>
+      <div className="stock-filters">
+        <select aria-label="Cửa hàng" value={store} onChange={e=>{setStore(e.target.value);setHsdFilter('');setRiskFilter('');setPage(0);setGroupFilter(null);}}>
+          <option value="">{assignedStore ? `Cửa hàng ${assignedStore}` : 'Tất cả cửa hàng'}</option>
+          {[...new Set(rows.map(row=>row.store).filter(key=>key && key!==assignedStore))].sort().map(key=><option key={key} value={key}>Cửa hàng {key}</option>)}
+        </select>
+        <select aria-label="Trạng thái HSD" value={hsdFilter} onChange={e=>{setHsdFilter(e.target.value);setPage(0);setGroupFilter(null);}}>
+          <option value="">Trạng thái HSD</option>{hsdOptions.map(label=><option key={label}>{label}</option>)}
+        </select>
+        <select aria-label="Rủi ro tồn kho" value={riskFilter} onChange={e=>{setRiskFilter(e.target.value);setPage(0);setGroupFilter(null);}}>
+          <option value="">Rủi ro tồn kho</option>{riskOptions.map(label=><option key={label}>{label}</option>)}
+        </select>
+        <input aria-label="Tìm mã hoặc tên hàng" placeholder="Tìm mã hoặc tên hàng" type="search" value={search} onChange={e=>{setSearch(e.target.value);setPage(0);setGroupFilter(null);}}/>
       </div>
+      <RiskGroups title="Tình trạng HSD" groups={hsdGroups} selected={groupFilter?.type==='hsd' ? groupFilter.label : null} onSelect={label=>toggleGroup('hsd',label)}/>
+      <RiskGroups title="Tình trạng tồn kho" groups={movementGroups} selected={groupFilter?.type==='inventory' ? groupFilter.label : null} onSelect={label=>toggleGroup('inventory',label)}/>
+      <section className="panel dashboard-panel stock-card">
+        <div className="stock-heading"><h2>Biểu đồ cận hạn HSD</h2><span>Số mã còn tồn và giá trị tồn</span></div>
+        <div className="stock-charts">
+          <ExpiryChart title="Đã hết HSD · 6 tháng gần nhất" tone="expired" months={expiredMonths} max={chartMax} selected={groupFilter?.type==='expired' ? groupFilter.label : null} onSelect={key=>toggleGroup('expired',key)}/>
+          <ExpiryChart title="Dự kiến hết HSD · 6 tháng tiếp theo" tone="upcoming" months={upcomingMonths} max={chartMax} selected={groupFilter?.type==='upcoming' ? groupFilter.label : null} onSelect={key=>toggleGroup('upcoming',key)}/>
+        </div>
+        <small>Chọn tháng để xem mã hàng và ngày hết hạn ước tính.</small>
+      </section>
       <section className="panel dashboard-panel">
         <div className="dashboard-section-heading">
-          <h2>Chi tiết tồn sau kiểm kê</h2>
+          <h2>Chi tiết mã hàng còn tồn</h2>
           <div className="dashboard-controls">
+            <button type="button" className="outline" aria-pressed={expanded} onClick={()=>setExpanded(!expanded)}>{expanded ? 'Xem gọn' : 'Xem đủ cột'}</button>
             <button type="button" disabled={!detailRows.length} onClick={()=>exportDetails('excel')}>Xuất Excel</button>
             <button type="button" className="outline" disabled={!detailRows.length} onClick={()=>exportDetails('html')}>Tải HTML</button>
             <button type="button" className="outline" disabled={!detailRows.length} onClick={()=>exportDetails('print')}>In / Lưu PDF</button>
@@ -321,12 +368,17 @@ export default function PostInventoryDashboard({ userId }) {
           <p className="dashboard-caption">Đang xem {groupFilter.label}</p>
           <button type="button" className="outline small" onClick={()=>{setGroupFilter(null);setPage(0);}}>Bỏ lọc nhóm</button>
         </div>}
-        <div className="tablewrap"><table className="post-stock-table"><thead><tr>{columns.map(label=><th key={label} scope="col">{label}</th>)}</tr></thead>
+        {!expanded && <div className="tablewrap"><table className="stock-compact"><thead><tr>{['Mã hàng','Tên hàng','ĐVT','SL chốt','GT tồn chốt','Tình trạng HSD','Rủi ro tồn kho','Hết hạn ước tính'].map(label=><th key={label} scope="col">{label}</th>)}</tr></thead>
+          <tbody>{detailRows.slice(page*30,page*30+30).map(row=><tr key={row.key}>
+            <th scope="row">{row.sku}</th><td>{row.name}</td><td>{row.unit}</td><td>{show(row.qty)}</td><td><strong>{show(row.value,vnd)}</strong></td>
+            <td>{hsdLabel(row)}</td><td>{movementGroup(row)}</td><td>{row.expiryDate?.split('-').reverse().join('/') || '—'}</td>
+          </tr>)}</tbody></table></div>}
+        {expanded && <div className="tablewrap"><table className="post-stock-table"><thead><tr>{columns.map(label=><th key={label} scope="col">{label}</th>)}</tr></thead>
           <tbody>{detailRows.slice(page*30,page*30+30).map(row=><tr key={row.key}>
             <th scope="row">{row.sku} · {row.name}<small>{row.store} · {row.unit} · {row.group}</small></th>
             {detailCells(row,true)
               .map((value,index)=><td key={columns[index+1]} data-label={columns[index+1]}>{value}</td>)}
-          </tr>)}</tbody></table></div>
+          </tr>)}</tbody></table></div>}
         <div className="recap-pagination"><span>{show(detailRows.length)} dòng</span><div>
           <button type="button" disabled={!page} onClick={()=>setPage(page-1)}>Trước</button>{' '}
           <button type="button" disabled={(page+1)*30>=detailRows.length} onClick={()=>setPage(page+1)}>Sau</button>
