@@ -7,7 +7,7 @@ const number = value => value == null || code(value) === '' || !Number.isFinite(
 const schemas = {
   count: { store:'Nhà máy',sku:'Vật tư',unit:'Đơn vị đo lường cb',name:'Mô tả vật tư',group:'Nhóm vật tư',
     qty:'Số lượng được đếm',book:'Số lượng trên sổ',delta:'Lượng chênh lệch',deltaValue:'Số tiền chênh lệch' },
-  stock: { store:'Nhà máy',sku:'Vật tư',unit:'Đơn vị đo lường cb',qty:'Không hạn chế',value:'Gtrị kg giới hạn' },
+  prices: { sku:'Article',price:'Đơn giá' },
   history: { store:'Nhà máy',sku:'Vật tư',sale:'Ngày bán gần nhất',receipt:'Ngày nhập gần nhất' },
 };
 const historyHeaders = {store:'Store',sku:'Article',sale:'Last Sales Date',receipt:'Last GR Date'};
@@ -20,7 +20,7 @@ export async function readPostInventory(file, kind) {
   let looksLikeDscl = false;
   for (const sheet of book.SheetNames) {
     const grid = XLSX.utils.sheet_to_json(book.Sheets[sheet], { header:1, defval:null });
-    if (kind === 'stock') looksLikeDscl ||= grid.some(row => row.some(cell => normalize(cell) === normalize(schemas.count.qty)));
+    if (kind === 'prices') looksLikeDscl ||= grid.some(row => row.some(cell => normalize(cell) === normalize(schemas.count.qty)));
     const fields = Object.entries(schema).map(([field,label]) => [
       field, new Set([label, ...(kind === 'history' ? [historyHeaders[field], ...(field === 'sale' ? ['Last Sale Date'] : [])] : [])].map(normalize)),
     ]);
@@ -32,11 +32,21 @@ export async function readPostInventory(file, kind) {
     });
     if (header < 0) continue;
     const rows = grid.slice(header+1).map(row => Object.fromEntries(columns.map(([field,i]) => [field,row[i]])))
-      .filter(row => code(row.store) && code(row.sku))
+      .filter(row => code(row.sku) && (kind === 'prices' || code(row.store)))
       .map(row => ({...row,store:code(row.store),sku:code(row.sku),unit:code(row.unit)}));
-    if (rows.length) return rows;
+    if (rows.length && kind === 'prices') {
+      const prices = new Map();
+      for (const {sku,price} of rows) {
+        if (code(price)==='') continue;
+        const value = number(price);
+        if (!(value > 0)) throw new Error(`Đơn giá của mã ${sku} phải là số dương.`);
+        if (prices.has(sku) && prices.get(sku)!==value) throw new Error(`Mã ${sku} có nhiều đơn giá khác nhau.`);
+        prices.set(sku,value);
+      }
+      if (prices.size) return [...prices].map(([sku,price])=>({sku,price}));
+    } else if (rows.length) return rows;
   }
-  if (looksLikeDscl) throw new Error('Đây là file DSCL. Dashboard đã lấy DSCL từ Danh sách mã hàng. Hãy chọn file Tồn kho SAP có cột Không hạn chế và Gtrị kg giới hạn.');
+  if (looksLikeDscl) throw new Error('Đây là file DSCL. Dashboard đã lấy DSCL từ Danh sách mã hàng. Hãy chọn file Đơn giá có cột Article và Đơn giá.');
   const labels = kind === 'history' ? Object.values(historyHeaders) : Object.values(schema);
   throw new Error(`Không tìm thấy dòng dữ liệu với các cột: ${labels.join(', ')}.`);
 }
@@ -54,17 +64,8 @@ function dayNumber(value) {
     ? timestamp / 86400000 : null;
 }
 
-export function analyzePostInventory(count, stock, history, asOf, shelfLife = new Map()) {
-  const inventory = new Map();
-  for (const row of stock) {
-    const key = materialKey(row);
-    const item = inventory.get(key) ?? {qty:0,value:0,valid:true};
-    const qty = number(row.qty), value = number(row.value);
-    item.valid &&= qty != null && value != null;
-    item.qty += qty ?? 0;
-    item.value += value ?? 0;
-    inventory.set(key,item);
-  }
+export function analyzePostInventory(count, unitPrices, history, asOf, shelfLife = new Map()) {
+  const prices = new Map(unitPrices.map(row=>[row.sku,row.price]));
   const entries = new Map();
   for (const row of count) {
     const key = materialKey(row);
@@ -85,10 +86,9 @@ export function analyzePostInventory(count, stock, history, asOf, shelfLife = ne
   const historyStores = new Set(history.map(row => row.store));
   const today = dayNumber(asOf);
   return [...entries].map(([key,item]) => {
-    const sap = inventory.get(key);
-    const sapPrice = sap?.valid && sap.qty ? sap.value / sap.qty : null;
+    const filePrice = prices.get(item.sku);
     const dsclPrice = !item.missingDelta && item.delta ? item.deltaValue / item.delta : null;
-    const price = sapPrice > 0 ? sapPrice : dsclPrice > 0 ? dsclPrice : null;
+    const price = filePrice > 0 ? filePrice : dsclPrice > 0 ? dsclPrice : null;
     const qty = item.missingCount ? null : item.qty;
     const value = qty === 0 ? 0 : qty != null && price != null ? qty * price : null;
     const h = historyBySku.get(historyKey(item));
@@ -119,7 +119,7 @@ export function analyzePostInventory(count, stock, history, asOf, shelfLife = ne
     const needsData = qty == null || (qty > 0 && (value == null || (life !== 9999 && usage == null) || saleDays == null || receiptDays == null));
     const check = hsdRisk || movementRisk ? 'Cần kiểm tra' : needsData ? 'Thiếu dữ liệu' : qty <= 0 ? 'Không có tồn dương' : 'Chưa ghi nhận bất thường';
     return {...item,key,qty,book:item.missingBook ? null : item.book,price,
-      source:sapPrice > 0 ? 'SAP' : dsclPrice > 0 ? 'DSCL' : 'Thiếu đơn giá',
+      source:filePrice > 0 ? 'File đơn giá' : dsclPrice > 0 ? 'DSCL' : 'Thiếu đơn giá',
       value,saleDay,receiptDay,saleDays,receiptDays,noSale,noReceipt,hasStoreHistory,hasHistory:Boolean(h),life,usage,expiryDate,hsdStatus,inventoryStatus,hsdRisk,movementRisk,needsData,check};
   });
 }

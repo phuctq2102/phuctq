@@ -14,9 +14,8 @@ export function monthlySaleHistory(key, file) {
   });
 }
 
-export async function readSharedSaleHistory(supabase, month) {
+async function readSharedWorkbook(supabase, path) {
   const bucket = supabase.storage.from('v10-sale-gr');
-  const path = `${month}.xlsx`;
   const { data: files, error: listError } = await bucket.list('',{search:path,limit:10});
   if (listError) throw listError;
   if (!files.some(file=>file.name===path)) return null;
@@ -25,9 +24,14 @@ export async function readSharedSaleHistory(supabase, month) {
   return data;
 }
 
-export async function saveSharedSaleHistory(supabase, month, file) {
-  const { error } = await supabase.storage.from('v10-sale-gr').upload(`${month}.xlsx`,file,{
+async function saveSharedWorkbook(supabase, path, file) {
+  const { error } = await supabase.storage.from('v10-sale-gr').upload(path,file,{
     upsert:true,cacheControl:'0',contentType:'application/octet-stream',
   });
   if (error) throw error;
 }
+
+export const readSharedSaleHistory = (supabase,month) => readSharedWorkbook(supabase,`${month}.xlsx`);
+export const saveSharedSaleHistory = (supabase,month,file) => saveSharedWorkbook(supabase,`${month}.xlsx`,file);
+export const readSharedUnitPrices = supabase => readSharedWorkbook(supabase,'don-gia.xlsx');
+export const saveSharedUnitPrices = (supabase,file) => saveSharedWorkbook(supabase,'don-gia.xlsx',file);

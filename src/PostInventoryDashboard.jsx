@@ -3,7 +3,7 @@ import { analyzePostInventory, readPostInventory } from './postInventory';
 import './postInventory.css';
 import { exportPostInventory } from './postInventoryExport';
 import { supabase } from './supabase';
-import { monthlySaleHistory, readSharedSaleHistory, saveSharedSaleHistory } from './postInventoryHistory';
+import { monthlySaleHistory, readSharedSaleHistory, saveSharedSaleHistory, readSharedUnitPrices, saveSharedUnitPrices } from './postInventoryHistory';
 
 const decimal = new Intl.NumberFormat('vi-VN',{maximumFractionDigits:2});
 const vnd = new Intl.NumberFormat('vi-VN',{style:'currency',currency:'VND'});
@@ -15,7 +15,7 @@ const historyDate = (day,elapsed) => {
   const date = new Date(day * 86400000).toISOString().slice(0,10).split('-').reverse().join('/');
   return <>{date}<small>{elapsed == null ? 'Sau ngày phân tích' : `${show(elapsed)} ngày trước`}</small></>;
 };
-const inputs = [['stock','Tồn kho SAP ngày D'],['history','Sale_GR đầu tháng (tùy chọn)']];
+const inputs = [['prices','Đơn giá (Article | Đơn giá)'],['history','Sale_GR đầu tháng (tùy chọn)']];
 const columns = ['Mã và tên hàng','Tồn sổ DSCL','SL chốt','Đơn giá','GT tồn chốt','Nguồn giá','Bán gần nhất','Nhập gần nhất','HSD từ BC','% HSD đã dùng','Ngày hết hạn ước tính','Trạng thái HSD','Rủi ro tồn kho'];
 
 function summarizeGroups(rows, status) {
@@ -43,7 +43,9 @@ function RiskGroups({ title, groups, selected, onSelect }) {
 }
 
 export default function PostInventoryDashboard({ userId }) {
-  const [files,setFiles] = useState({});
+  const [prices,setPrices] = useState(null);
+  const [pricesLoading,setPricesLoading] = useState(true);
+  const [pricesError,setPricesError] = useState('');
   const [exportError,setExportError] = useState('');
   const [busy,setBusy] = useState(false);
   const [error,setError] = useState('');
@@ -102,9 +104,25 @@ export default function PostInventoryDashboard({ userId }) {
     if (historyMonth) loadMonth();
     return () => {active=false;};
   },[monthKey,historyMonth]);
+  useEffect(() => {
+    let active = true;
+    async function loadPrices() {
+      try {
+        const file = await readSharedUnitPrices(supabase);
+        const rows = file ? await readPostInventory(file,'prices') : [];
+        if (active && file) setPrices({name:'Đơn giá dùng chung',rows});
+      } catch (error) {
+        if (active) setPricesError(error.message || 'Không đọc được file đơn giá.');
+      } finally {
+        if (active) setPricesLoading(false);
+      }
+    }
+    loadPrices();
+    return () => {active=false;};
+  },[]);
   const historyFile = history?.key===monthKey ? history.file : null;
-  const stockStores = [...new Set((files.stock?.rows ?? []).map(row=>row.store))].sort();
-  const assignedStore = sourceStore;
+  const historyStores = [...new Set((historyFile?.rows ?? []).map(row=>row.store))].sort();
+  const assignedStore = sourceStore.trim().toUpperCase();
   const countFile = useMemo(() => dscl?.rows?.length ? {rows:dscl.rows.map(row=>({
     store:assignedStore,sku:String(row.ma_sp).trim(),name:row.ten_sp,group:row.nhom_vat_tu,unit:String(row.dvt_co_ban??'').trim(),
     book:row.sl_so,qty:row.sl_dem,deltaValue:row.gt_chenh_lech,
@@ -136,8 +154,8 @@ export default function PostInventoryDashboard({ userId }) {
   const [groupFilter,setGroupFilter] = useState(null);
   const [page,setPage] = useState(0);
   const rows = useMemo(()=>countFile
-    ? analyzePostInventory(countFile.rows,assignedStore ? files.stock?.rows ?? [] : [],assignedStore ? historyFile?.rows ?? [] : [],asOf,bc?.file===countFile ? bc.shelfLife : undefined)
-    : [],[countFile,files.stock,assignedStore,historyFile,asOf,bc]);
+    ? analyzePostInventory(countFile.rows,prices?.rows ?? [],assignedStore ? historyFile?.rows ?? [] : [],asOf,bc?.file===countFile ? bc.shelfLife : undefined)
+    : [],[countFile,prices,assignedStore,historyFile,asOf,bc]);
   const scope = rows.filter(row=>!store || row.store===store);
   const query = search.trim().toLowerCase();
   const listed = scope.filter(row=>(filter==='all' || (filter==='cost' && row.value==null) ||
@@ -225,8 +243,9 @@ export default function PostInventoryDashboard({ userId }) {
         setHistoryError('');
         setHistory({key:monthKey,file:{...imported,shared:true}});
       } else {
-        setFiles(previous=>({...previous,stock:imported}));
-        setSourceStore('');
+        await saveSharedUnitPrices(supabase,file);
+        setPrices(imported);
+        setPricesError('');
       }
       setStore('');setPage(0);setGroupFilter(null);
     } catch (err) {setError(`${file.name} · ${err.message}`);}
@@ -240,20 +259,21 @@ export default function PostInventoryDashboard({ userId }) {
       <div className="recap-filters">
       <label>Ngày phân tích<input type="date" value={asOf} disabled={busy} onChange={e=>{setAsOf(e.target.value);setPage(0);setGroupFilter(null);}}/></label>
       {inputs.map(([key,label])=><label key={key}>{label}
-        <input type="file" accept=".xlsx,.xls" disabled={busy || (key==='history' && (!monthKey || historyLoading))} onChange={e=>load(e,key)}/>
-        {(key==='history' ? historyFile : files.stock) && <small>{(key==='history' ? historyFile : files.stock).name}</small>}
+        <input type="file" accept=".xlsx,.xls" disabled={busy || (key==='history' ? !monthKey || historyLoading : pricesLoading)} onChange={e=>load(e,key)}/>
+        {(key==='history' ? historyFile : prices) && <small>{(key==='history' ? historyFile : prices).name}</small>}
       </label>)}
-      {stockStores.length>0 && <label>Cửa hàng của DSCL<select value={sourceStore} onChange={e=>{setSourceStore(e.target.value);setStore('');setPage(0);setGroupFilter(null);}}>
-        <option value="">Chọn CH</option>{stockStores.map(key=><option key={key}>{key}</option>)}
-      </select></label>}
+      <label>CH của DSCL<input list="post-stock-history-stores" value={sourceStore} placeholder="Nhập mã CH" maxLength={12}
+        onChange={e=>{setSourceStore(e.target.value);setStore('');setPage(0);setGroupFilter(null);}}/></label>
+      <datalist id="post-stock-history-stores">{historyStores.map(key=><option key={key} value={key}/>)}</datalist>
       </div>
-      {stockStores.length>0 && !assignedStore && <p className="dashboard-caption">Chọn CH của DSCL để ghép với tồn kho ngày D.</p>}
+      {pricesLoading && <p role="status">Đang lấy file đơn giá dùng chung…</p>}
+      {pricesError && <p role="alert">Không đọc được đơn giá dùng chung. {pricesError}</p>}
       {historyLoading && <p role="status">Đang lấy Sale_GR của tháng {historyMonth}…</p>}
       {historyFile && <p className="dashboard-caption">{historyFile.shared ? 'Sale_GR dùng chung' : 'Sale_GR trên trình duyệt này'} · tháng {historyMonth} · {show(historyFile.rows.length)} dòng.</p>}
       {historyError && <p role="alert">{historyError}</p>}
-      {!files.stock && <p className="dashboard-caption">Bảng đang hiển thị SL chốt từ DSCL. Chọn file Tồn kho SAP để định giá và chọn cửa hàng để đối chiếu Sale_GR.</p>}
-      <p className="dashboard-caption">Giá ưu tiên theo Tồn kho SAP. Khi thiếu giá SAP, V10 lấy giá trị chênh lệch chia lượng chênh lệch của cùng mã trong DSCL nếu suy ra được đơn giá dương.</p>
-      <p className="dashboard-caption">File lịch sử nhận cả Store, Article, Last GR Date, Last Sale Date / Last Sales Date và tên cột tương ứng bằng tiếng Việt. HSD lấy từ BC theo mã sản phẩm. Sale_GR được lưu dùng chung theo tháng của ngày phân tích. File tồn ngày D dùng trong phiên đang mở.</p>
+      {!prices && !pricesLoading && <p className="dashboard-caption">Chọn file có cột Article và Đơn giá để định giá SL chốt từ DSCL.</p>}
+      <p className="dashboard-caption">Đơn giá ghép theo mã hàng. Khi thiếu giá, V10 thử lấy giá trị chênh lệch chia lượng chênh lệch từ DSCL. Nhập CH của DSCL để ghép lịch sử bán và nhập.</p>
+      <p className="dashboard-caption">Đơn giá dùng chung cho các cửa hàng. Sale_GR dùng chung theo tháng phân tích. HSD lấy từ BC theo mã hàng.</p>
       {countFile && bc?.file!==countFile && <p role="status">Đang tra HSD trong BC…</p>}
       {bc?.file===countFile && bc?.error && <p role="alert">Không đọc được HSD từ BC. {bc.error}</p>}
       {busy && <p role="status">Đang đọc Excel…</p>}{error && <p role="alert">{error}</p>}
