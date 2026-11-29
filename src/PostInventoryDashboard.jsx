@@ -152,7 +152,7 @@ export default function PostInventoryDashboard({ userId }) {
     ? (!assignedStore ? 'Chưa chọn CH' : !historyFile ? 'Chưa có Sale_GR tháng này' : row.hsdStatus)
     : row.hsdStatus;
   const inventoryLabel = row => !assignedStore ? 'Chưa chọn CH'
-    : !historyFile ? 'Chưa có Sale_GR tháng này' : !row.hasHistory ? 'Không phát sinh GD bán' : row.inventoryStatus;
+    : !historyFile ? 'Chưa có Sale_GR tháng này' : row.inventoryStatus;
   const hsdGroups = summarizeGroups(inStock, hsdLabel);
   const movementGroups = summarizeGroups(inStock, inventoryLabel);
   const detailRows = groupFilter ? inStock.filter(row=>
@@ -166,8 +166,6 @@ export default function PostInventoryDashboard({ userId }) {
   function detailCells(row, formatted) {
     const dateText = day => day == null ? null : new Date(day*86400000).toISOString().slice(0,10).split('-').reverse().join('/');
     const displayDate = (day, elapsed) => formatted ? historyDate(day,elapsed) : dateText(day);
-    const hasScope = assignedStore && historyFile;
-    const missingMatch = hasScope && !row.hasHistory;
     const note = (label, reason) => formatted ? <>{label}<small>{reason}</small></> : `${label} · ${reason}`;
     return [
       formatted ? show(row.book) : row.book,
@@ -175,9 +173,9 @@ export default function PostInventoryDashboard({ userId }) {
       formatted ? show(row.price,unitPrice) : row.price,
       formatted ? show(row.value,vnd) : row.value,
       row.source,
-      row.noSale ? 'No Sale' : missingMatch ? note('Không phát sinh GD bán','Chưa khớp Sale_GR') : displayDate(row.saleDay,row.saleDays),
-      row.receiptDays == null && hasScope ? note('Không phát sinh NK',row.hasHistory ? 'Thiếu ngày nhập hợp lệ' : 'Chưa khớp Sale_GR') : displayDate(row.receiptDay,row.receiptDays),
-      row.life ?? 'Thiếu HSD trong BC', row.usage == null ? (formatted ? '—' : null) : show(row.usage,pct),
+      row.noSale ? note('Không phát sinh GD bán',row.hasHistory ? 'Last Sale Date trống hoặc No Sale' : 'Chưa khớp Sale_GR') : displayDate(row.saleDay,row.saleDays),
+      row.noReceipt ? note('Không phát sinh NK',row.hasHistory ? 'Thiếu ngày nhập hợp lệ' : 'Chưa khớp Sale_GR') : displayDate(row.receiptDay,row.receiptDays),
+      row.life ?? 'Thiếu HSD trong BC', row.noReceipt ? 'Không phát sinh NK' : row.usage == null ? (formatted ? '—' : null) : show(row.usage,pct),
       row.life===9999 ? 'Không áp dụng' : row.expiryDate?.split('-').reverse().join('/')
         ?? (row.life == null ? 'Thiếu HSD' : row.receiptDays == null ? 'Thiếu ngày nhập' : '—'),
       hsdLabel(row), inventoryLabel(row),

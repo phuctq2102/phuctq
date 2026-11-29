@@ -82,6 +82,7 @@ export function analyzePostInventory(count, stock, history, asOf, shelfLife = ne
     entries.set(key,item);
   }
   const historyBySku = new Map(history.map(row => [historyKey(row),row]));
+  const historyStores = new Set(history.map(row => row.store));
   const today = dayNumber(asOf);
   return [...entries].map(([key,item]) => {
     const sap = inventory.get(key);
@@ -99,24 +100,26 @@ export function analyzePostInventory(count, stock, history, asOf, shelfLife = ne
     const life = shelfLife.get(item.sku) ?? null;
     const usage = receiptDays != null && life > 0 && life !== 9999 ? receiptDays / life : null;
     const expiry = usage == null ? null : usage >= 1 ? 'Hết HSD ước tính' : usage >= .85 ? 'Cận hạn ≥ 85%' : usage >= .70 ? 'Cận hạn ≥ 70%' : usage >= .50 ? 'Cận hạn ≥ 50%' : 'Cận hạn dưới 50%';
-    const noSale = Boolean(h) && (!code(h.sale) || ['nosale','nosales','noslae'].includes(normalize(h.sale)));
+    const hasStoreHistory = historyStores.has(item.store);
+    const noSale = hasStoreHistory && (!code(h?.sale) || ['nosale','nosales','noslae'].includes(normalize(h?.sale)));
+    const noReceipt = hasStoreHistory && receiptDays == null;
     const threshold = [365,180,90].find(days => saleDays != null && receiptDays != null && saleDays >= days && receiptDays >= days);
-    const movement = threshold ? `Nghi vấn tồn ảo ≥ ${threshold} ngày` : noSale || (saleDays != null && saleDays >= 90) ? 'Non-Moving' : null;
+    const movement = threshold ? `Nghi vấn tồn ảo cao (≥${threshold} ngày)` : noSale || (saleDays != null && saleDays >= 90) ? 'Non-Moving' : null;
     const expiryTimestamp = (receiptDay + life) * 86400000;
     const expiryDate = usage != null && expiryTimestamp <= Date.UTC(9999,11,31)
       ? new Date(expiryTimestamp).toISOString().slice(0,10) : null;
-    const missingHistory = h ? null : 'Chưa khớp Sale_GR';
-    const hsdStatus = life === 9999 ? 'Bình thường'
+    const hsdStatus = noReceipt ? 'Không phát sinh NK'
+      : life === 9999 ? 'Bình thường'
       : !(life > 0) ? 'Cận hạn dưới 50%'
-      : expiry ?? missingHistory ?? 'Không phát sinh NK';
-    const inventoryStatus = movement ?? missingHistory ?? (saleDays == null ? 'Thiếu ngày bán hợp lệ'
-      : receiptDays == null ? 'Không phát sinh NK' : 'Chưa ghi nhận bất thường');
+      : expiry ?? 'Chưa khớp Sale_GR';
+    const inventoryStatus = !hasStoreHistory ? 'Chưa khớp Sale_GR'
+      : movement ?? (saleDays == null ? 'Thiếu ngày bán hợp lệ' : 'Chưa ghi nhận bất thường');
     const hsdRisk = qty > 0 && usage >= .5;
     const movementRisk = qty > 0 && Boolean(movement);
     const needsData = qty == null || (qty > 0 && (value == null || (life !== 9999 && usage == null) || saleDays == null || receiptDays == null));
     const check = hsdRisk || movementRisk ? 'Cần kiểm tra' : needsData ? 'Thiếu dữ liệu' : qty <= 0 ? 'Không có tồn dương' : 'Chưa ghi nhận bất thường';
     return {...item,key,qty,book:item.missingBook ? null : item.book,price,
       source:sapPrice > 0 ? 'SAP' : dsclPrice > 0 ? 'DSCL' : 'Thiếu đơn giá',
-      value,saleDay,receiptDay,saleDays,receiptDays,noSale,hasHistory:Boolean(h),life,usage,expiryDate,hsdStatus,inventoryStatus,hsdRisk,movementRisk,needsData,check};
+      value,saleDay,receiptDay,saleDays,receiptDays,noSale,noReceipt,hasStoreHistory,hasHistory:Boolean(h),life,usage,expiryDate,hsdStatus,inventoryStatus,hsdRisk,movementRisk,needsData,check};
   });
 }
