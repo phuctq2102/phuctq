@@ -1,3 +1,4 @@
+import { pendingHcxlDate } from './clkkFolderSync';
 import React, { useEffect, useState } from 'react';
 import * as XLSX from 'xlsx';
 import { supabase } from './supabase';
@@ -90,8 +91,8 @@ export default function ClkkReport({ syncRevision = 0 }) {
     const { kind, data } = draft;
     const { table, key } = imports[kind];
     const payload = kind === 'hcxl'
-      ? data.filter(row => (!storeCode || row.ma_ch === storeCode) && draft.schedules.get(row.ma_ch).includes(hcxlDates[row.ma_ch]))
-        .map(row => ({ ...row, ngay_moi: hcxlDates[row.ma_ch] }))
+      ? data.filter(row => !storeCode || row.ma_ch === storeCode)
+        .map(row => ({ ...row, ngay_moi: hcxlDates[row.ma_ch] || pendingHcxlDate }))
       : data;
     if (busy || !payload.length) return;
     setBusy(true);
@@ -218,6 +219,19 @@ export default function ClkkReport({ syncRevision = 0 }) {
           onChange={event => { preview(event.target.files[0], kind); event.target.value = ''; }}/>
       </label>)}
     </div>
+    <button type="button" disabled={busy || !!drafts.hcxl} onClick={async () => {
+      setBusy(true);
+      try {
+        const { data, error } = await supabase.from('v10_clkk_hcxl').select('ma_ch,dong').eq('ngay_moi', pendingHcxlDate).order('ma_ch').limit(500);
+        if (error) throw error;
+        if (data.length) await prepareHcxl({ data, kind: 'hcxl', name: 'HCXL chờ ghép kỳ' });
+        else setMessage('Không có HCXL chờ ghép kỳ.');
+      } catch (error) {
+        setMessage(error.message);
+      } finally {
+        setBusy(false);
+      }
+    }}>Xem HCXL chờ ghép kỳ</button>
     {Object.values(drafts).filter(Boolean).map(draft => <section className="panel" key={draft.kind}>
       <h3>{imports[draft.kind].label}</h3>
       <p>{draft.name} · {draft.data.length} {imports[draft.kind].unit}. Các khóa trùng sẽ được cập nhật.</p>
@@ -227,19 +241,19 @@ export default function ClkkReport({ syncRevision = 0 }) {
           {days.length > 1 ? <label>Kỳ kiểm kê của {ma_ch} ({dong.length} dòng)
             <select required disabled={busy} value={hcxlDates[ma_ch] ?? ''}
               onChange={event => setHcxlDates({ ...hcxlDates, [ma_ch]: event.target.value })}>
-              <option value="">Chọn kỳ kiểm kê</option>
+              <option value="">Lưu chờ chọn kỳ</option>
               {days.map(day => <option key={day} value={day}>{day.split('-').reverse().join('/')}</option>)}
             </select>
           </label> : <p>
             <strong>{ma_ch}</strong> ({dong.length} dòng) · {days.length === 1
               ? `Ngày kiểm kê ${days[0].split('-').reverse().join('/')}`
-              : 'Chưa có lịch. Cần nhập lịch kiểm kê của cửa hàng này.'}
+              : 'Chưa có lịch. Có thể lưu HCXL chờ ghép kỳ.'}
           </p>}
-          <button type="button" disabled={busy || !hcxlDates[ma_ch]} onClick={() => saveUpload(draft, ma_ch)}>Nhập {ma_ch}</button>
+          <button type="button" disabled={busy} onClick={() => saveUpload(draft, ma_ch)}>Nhập {ma_ch}</button>
         </div>;
       })}</div>}
-      <button type="button" disabled={busy || (draft.kind === 'hcxl' && !draft.data.some(row => hcxlDates[row.ma_ch]))}
-        onClick={() => saveUpload(draft)}>{draft.kind === 'hcxl' ? 'Nhập các cửa hàng đã chọn kỳ' : 'Xác nhận nhập'}</button>{' '}
+      <button type="button" disabled={busy}
+        onClick={() => saveUpload(draft)}>{draft.kind === 'hcxl' ? 'Lưu HCXL' : 'Xác nhận nhập'}</button>{' '}
       <button type="button" disabled={busy} onClick={() => setDraft(draft.kind, null)}>Hủy</button>
     </section>)}
     <p>{stores.length ? `Mã SAP từ DSCL: ${stores.join(', ')}` : 'DSCL chưa có mã SAP. Chọn kỳ trong lịch để xem báo cáo SAP độc lập.'}</p>

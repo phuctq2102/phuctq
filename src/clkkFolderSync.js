@@ -2,6 +2,7 @@ import { supabase } from './supabase';
 import { imports } from './clkkImports';
 import { readClkkFile } from './clkkData';
 
+export const pendingHcxlDate = '0001-01-01';
 export const resetStampKey = 'v10.clkk.folder-reset-at';
 const receiptPrefix = 'v10.clkk.folder-receipt.';
 const syncLock = 'v10.clkk.folder-write';
@@ -28,46 +29,25 @@ async function contentHash(bytes) {
   return Array.from(new Uint8Array(hash), byte => byte.toString(16).padStart(2, '0')).join('');
 }
 
-async function syncFile(kind, file, resetAt, cancelled, activeSchedule, scheduleRows) {
+async function syncFile(kind, file, resetAt, cancelled) {
   const config = imports[kind];
   const bytes = await file.arrayBuffer();
   const fileKey = kind + '.' + await contentHash(bytes);
-  const key = receiptPrefix + (resetAt ? resetAt + '.' : '') + fileKey;
+  const key = receiptPrefix + (kind === 'hcxl' ? 'pending-v2.' : '') + (resetAt ? resetAt + '.' : '') + fileKey;
   const receipts = JSON.parse(localStorage.getItem(key) ?? '[]');
   if (receipts.includes('*') || cancelled()) return {};
-  const rows = scheduleRows ?? await readClkkFile({ arrayBuffer: async () => bytes }, config.parse, config);
-  if (!rows.length) {
-    if (!cancelled()) localStorage.setItem(key, JSON.stringify(['*']));
-    return {};
-  }
-  let payload = rows;
-  let completed = ['*'];
-  let pending = [];
-  if (kind === 'hcxl') {
-    payload = [];
-    completed = [];
-    for (const row of rows) {
-      const days = activeSchedule.get(row.ma_ch) ?? [];
-      if (days.length !== 1) {
-        pending.push(`${row.ma_ch} ${days.length ? '(nhiều kỳ trong file lịch)' : '(không có trong file lịch)'}`);
-        continue;
-      }
-      const [day] = days;
-      const receipt = `${row.ma_ch}|${day}`;
-      if (receipts.includes(receipt)) continue;
-      payload.push({ ...row, ngay_moi: day });
-      completed.push(receipt);
-    }
-  }
+  const rows = await readClkkFile({ arrayBuffer: async () => bytes }, config.parse, config);
+  const payload = kind === 'hcxl' ? rows.map(row => ({ ...row, ngay_moi: pendingHcxlDate })) : rows;
   if (payload.length && !cancelled()) {
     const { error } = await supabase.rpc('v10_clkk_folder_write', {
-      p_kind: kind, p_rows: payload, p_reset_at: resetAt, p_modified_at: new Date(file.lastModified).toISOString(),
+      p_kind: kind === 'hcxl' ? 'hcxl_pending' : kind, p_rows: payload, p_reset_at: resetAt, p_modified_at: new Date(file.lastModified).toISOString(),
     });
     if (error) throw error;
-    localStorage.setItem(key, JSON.stringify([...receipts, ...completed]));
-    return { saved: payload.length, pending };
+    localStorage.setItem(key, JSON.stringify(['*']));
+    return { saved: payload.length };
   }
-  return { pending };
+  if (!cancelled() && !payload.length) localStorage.setItem(key, JSON.stringify(['*']));
+  return {};
 }
 
 export async function syncClkkFolder(directory, cancelled) {
@@ -99,16 +79,10 @@ export async function syncClkkFolder(directory, cancelled) {
     if (!recognized) issues.push('Không tìm thấy file Excel có tên phù hợp trong thư mục đã chọn. Kiểm tra danh sách tên file bên trên.');
     candidates.sort((a, b) => a.file.lastModified - b.file.lastModified || a.file.name.localeCompare(b.file.name));
     const scheduleFile = candidates.filter(item => item.kind === 'schedule').at(-1)?.file;
-    const activeSchedule = new Map();
     if (scheduleFile && !cancelled()) {
       try {
-        const scheduleRows = await readClkkFile(scheduleFile, imports.schedule.parse);
-        const result = await syncFile('schedule', scheduleFile, resetAt, cancelled, activeSchedule, scheduleRows);
+        const result = await syncFile('schedule', scheduleFile, resetAt, cancelled);
         saved += result.saved ?? 0;
-        for (const row of scheduleRows) {
-          if (!activeSchedule.has(row.ma_ch)) activeSchedule.set(row.ma_ch, []);
-          activeSchedule.get(row.ma_ch).push(row.ngay_moi);
-        }
       } catch (error) {
         issues.push(`${scheduleFile.name}: ${error.message}`);
       }
@@ -117,9 +91,8 @@ export async function syncClkkFolder(directory, cancelled) {
       if (cancelled()) break;
       if (kind === 'schedule') continue;
       try {
-        const result = await syncFile(kind, file, resetAt, cancelled, activeSchedule);
+        const result = await syncFile(kind, file, resetAt, cancelled);
         saved += result.saved ?? 0;
-        if (result.pending?.length) issues.push(`${file.name}: ${result.pending.join(', ')}. Kiểm tra Lịch KK.xlsx.`);
       } catch (error) {
         issues.push(`${file.name}: ${error.message}`);
       }
