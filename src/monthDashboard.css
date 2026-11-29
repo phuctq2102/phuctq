@@ -145,3 +145,11 @@
 .monthly-management-table thead th:nth-child(2) { width: 25%; }
 .monthly-management-table tbody small { color: var(--report-muted); }
 .monthly-management-table :is(th, td):first-child { text-align: center; }
+
+.monthly-view .monthly-cards [data-tone] { background: var(--band-bg); border-color: var(--band-line); }
+.monthly-view .monthly-cards [data-tone] :is(small,strong) { color: var(--band-ink); }
+.monthly-view .monthly-cards [data-tone="good"] { --band-bg:#edf8f3; --band-line:#c5e6d6; --band-ink:#185946; }
+.monthly-view .monthly-cards [data-tone="watch"] { --band-bg:#fff8e9; --band-line:#efdcb4; --band-ink:#765118; }
+.monthly-view .monthly-cards [data-tone="warning"] { --band-bg:#fff1e6; --band-line:#f2d0b4; --band-ink:#894423; }
+.monthly-view .monthly-cards [data-tone="danger"] { --band-bg:#fff0ef; --band-line:#edcac7; --band-ink:#96313e; }
+.monthly-view .monthly-cards [data-tone="critical"] { --band-bg:#f8edf5; --band-line:#e5cce0; --band-ink:#833363; }

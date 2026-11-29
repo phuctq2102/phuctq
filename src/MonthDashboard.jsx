@@ -18,11 +18,11 @@ const expiryLabels = [
  ['over180','Trên 180 ngày'], ['90to180','90–180 ngày'], ['30to89','30–89 ngày'], ['under30','Dưới 30 ngày, gồm đã hết hạn'], ['unknown','Chưa rõ HSD'],
 ];
 
-function Cards({ labels, values, icons, tones }) {
+function Cards({ labels, values, icons, tones, metrics }) {
   return <div className="monthly-cards">
     {labels.map((label, i) => {
       const Icon = icons?.[i];
-      return <div key={label} data-tone={tones?.[i]}>
+      return <div key={label} data-tone={tones?.[i]} data-metric={metrics?.[i]}>
         <small>{Icon && <Icon size={15} aria-hidden="true"/>}{label}</small>
         <strong>{values[i]}</strong>
       </div>;
@@ -38,8 +38,8 @@ function ManagementTable({ title, groups, totals, onSelect }) {
     <div className="tablewrap"><table className="monthly-table monthly-management-table">
       <thead><tr>{['STT','Đơn vị','SL CH KK','Thất thoát MCH3','Doanh thu','Tỷ lệ','Vượt ĐM'].map(label=><th scope="col" key={label}>{label}</th>)}</tr></thead>
       <tbody>{sorted.map((row,i)=><tr key={row.key}><td>{i+1}</td><th scope="row"><button className="monthly-link" type="button" onClick={()=>onSelect(row)}>{row.label}</button>{row.gdv&&<small>{row.gdv}</small>}</th>
-        {values(row).map((v,j)=><td key={j}>{v}</td>)}</tr>)}</tbody>
-      <tfoot><tr><th scope="row" colSpan={2}>Tổng</th>{values(totals).map((v,j)=><td key={j}>{v}</td>)}</tr></tfoot>
+        {values(row).map((v,j)=><td key={j} className={j === 4 ? 'dashboard-excess' : undefined}>{v}</td>)}</tr>)}</tbody>
+      <tfoot><tr><th scope="row" colSpan={2}>Tổng</th>{values(totals).map((v,j)=><td key={j} className={j === 4 ? 'dashboard-excess' : undefined}>{v}</td>)}</tr></tfoot>
     </table></div>
   </section>;
 }
@@ -179,7 +179,7 @@ export default function MonthDashboard({ syncRevision = 0 }) {
       </div>
       <Cards labels={['Cửa hàng đã kiểm kê','Thất thoát MCH3','Doanh thu','CLKK / doanh thu','GT vượt định mức']}
         icons={[Store,TrendingDown,Wallet,Percent,CircleAlert]}
-        tones={[null,m.amount < 0 ? 'loss' : null,null,ratioOver ? 'loss' : null,m.excess > 0 ? 'loss' : null]}
+        metrics={['stores','variance','revenue','ratio','excess']}
         values={[frame?.rows ? `${m.count} CH` : '—',money(m.amount),money(m.revenue),percent(m.ratio),money(m.excess)]}/>
     </section>
     <section className="panel dashboard-panel">
@@ -211,10 +211,10 @@ export default function MonthDashboard({ syncRevision = 0 }) {
     {!store && <section className="panel dashboard-panel">
       <h2>Số cửa hàng theo định mức</h2>
       <h3>Theo tỷ lệ thất thoát</h3>
-      <Cards labels={['Trong ĐM ≤ 0,30%','VĐM > 0,30%','VĐM > 0,50%','VĐM > 0,70%','VĐM > 1,00%']} values={m.ratios}/>
+      <Cards labels={['Trong ĐM ≤ 0,30%','VĐM > 0,30%','VĐM > 0,50%','VĐM > 0,70%','VĐM > 1,00%']} values={m.ratios} tones={['good','watch','warning','danger','critical']}/>
       <p className="dashboard-caption">Đếm lũy kế theo ngưỡng · {m.rateCount}/{m.count} CH có doanh thu dương để tính tỷ lệ.</p>
       <h3>Theo số tiền vượt định mức</h3>
-      <Cards labels={['Trong ĐM · 0 ₫','Vượt đến 10 triệu','Trên 10 đến 30 triệu','Trên 30 đến 50 triệu','Trên 50 triệu']} values={m.moneyBands}/>
+      <Cards labels={['Trong ĐM · 0 ₫','Vượt đến 10 triệu','Trên 10 đến 30 triệu','Trên 30 đến 50 triệu','Trên 50 triệu']} values={m.moneyBands} tones={['good','watch','warning','danger','critical']}/>
       <p className="dashboard-caption">Mỗi CH nằm trong một khoảng tiền. Tổng vượt định mức là tổng phần vượt của từng CH.</p>
     </section>}
     <section className="panel dashboard-panel">
@@ -266,7 +266,7 @@ export default function MonthDashboard({ syncRevision = 0 }) {
           return <tr key={JSON.stringify([row.mch2,row.mch3])}>
             <td className="monthly-row-number">{index+1}</td><th scope="row">{row.mch3}<small>{row.mch2}</small></th>
             {figures.map((value,column)=><td key={mch3Columns[column]} data-label={mch3Columns[column]}
-              className={column === 6 && value > 0 || column < 6 && value < 0 ? 'monthly-loss' : undefined}>
+              className={column === 5 || column === 6 ? 'dashboard-excess' : column < 5 && value < 0 ? 'monthly-loss' : undefined}>
               {column === 4 ? percent(value) : column >= 6 ? value ?? '—' : money(value)}
             </td>)}
           </tr>;
@@ -284,7 +284,7 @@ export default function MonthDashboard({ syncRevision = 0 }) {
           <th scope="row">{row.ma_ch}<small>{row.ten_ch}</small></th>
           <td>{date(row.ngay_moi)}</td><td>{row.gdv}</td><td>{row.qlkv}</td>
           <td>{money(row.clkk)}</td><td>{money(row.doanh_thu)}</td><td>{percent(row.ratio)}</td>
-          <td>{money(monthMetrics([row]).excess)}</td><td>{money(row.hcxl)}</td>
+          <td className="dashboard-excess">{money(monthMetrics([row]).excess)}</td><td>{money(row.hcxl)}</td>
           <td>{row.complete ? 'Đủ dữ liệu' : row.tinh_trang ?? 'Thiếu dữ liệu'}</td>
         </tr>)}</tbody>
       </table></div>

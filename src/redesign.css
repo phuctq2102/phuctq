@@ -17,7 +17,7 @@
   --danger-bg: #fce9ee;
 }
 
-button, select, input, textarea { font-family: inherit; }
+body, button, select, input, textarea, dialog { font-family: var(--app-font); }
 button { min-height: 42px; background: var(--accent); border-radius: 8px; }
 button:not(:disabled):hover { filter: brightness(.93); }
 button.outline { color: var(--accent); border-color: #b9cce3; }

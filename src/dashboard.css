@@ -112,3 +112,32 @@
 @media (prefers-reduced-motion: no-preference) {
   .dashboard-bar span { transition: width .2s ease; }
 }
+
+/* Shared KPI typography and semantic accents for day and month reports. */
+.dashboard-hero :is(.dashboard-primary,.monthly-cards) {
+  grid-template-columns: repeat(auto-fit,minmax(min(100%,9.5rem),1fr));
+}
+.dashboard-hero [data-metric] { container-type: inline-size; }
+.dashboard-view .dashboard-hero [data-metric] :is(small,strong,svg) { color: var(--kpi-accent); }
+.dashboard-view .dashboard-hero [data-metric] small { font-size: .82rem; font-weight: 650; }
+.dashboard-view .dashboard-hero [data-metric] strong {
+  font-family: var(--app-font);
+  font-size: clamp(.95rem,11.3cqi,1.65rem);
+  line-height: 1.22;
+  font-weight: 750;
+  letter-spacing: -.03em;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  overflow-wrap: normal;
+}
+.dashboard-hero [data-metric="stores"] { --kpi-accent: #d9e7fb; }
+.dashboard-hero [data-metric="variance"] { --kpi-accent: #ffb8c2; }
+.dashboard-hero [data-metric="revenue"] { --kpi-accent: #9fe5d0; }
+.dashboard-hero [data-metric="ratio"] { --kpi-accent: #d7c9ff; }
+.dashboard-hero [data-metric="excess"] {
+  --kpi-accent: #ffdc9d;
+  border-color: #e9b6659c !important;
+  background: #f5bc681c !important;
+}
+.dashboard-view .dashboard-hero [data-metric="excess"] strong { font-weight: 800; }
+.dashboard-view .dashboard-excess { color: #875016; font-weight: 750; }

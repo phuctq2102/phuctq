@@ -31,7 +31,11 @@ export function saveDashboardSnapshot(root, industry, print = false, monthly = n
       .monthly-view .panel{box-shadow:none;padding:8px}
       .monthly-view .dashboard-hero{background:#f2f1fa;color:#232344}
       .monthly-view .dashboard-hero h2,.monthly-view .dashboard-hero p,.monthly-view .dashboard-hero .monthly-cards>div,.monthly-view .dashboard-hero .monthly-cards small{color:#232344}
-      .monthly-view .dashboard-hero .monthly-cards [data-tone="loss"] strong{color:#8b2334}
+      .monthly-view .dashboard-hero [data-metric="stores"]{--kpi-accent:#203b66}
+      .monthly-view .dashboard-hero [data-metric="variance"]{--kpi-accent:#942a42}
+      .monthly-view .dashboard-hero [data-metric="revenue"]{--kpi-accent:#185946}
+      .monthly-view .dashboard-hero [data-metric="ratio"]{--kpi-accent:#583a92}
+      .monthly-view .dashboard-hero [data-metric="excess"]{--kpi-accent:#764515}
       .monthly-view .monthly-cards{grid-template-columns:repeat(5,minmax(0,1fr))}
       .monthly-view .monthly-table :is(th,td){white-space:normal;overflow-wrap:anywhere;padding:4px}
       .monthly-chart-list{display:block}

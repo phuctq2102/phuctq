@@ -194,10 +194,10 @@ export default function Dashboard({ syncRevision = 0, scope = null }) {
 
   const groups = result?.categories?.categories ?? [];
   const primary = [
-    { label: 'Tổng CLKK MCH3 (không Fresh)', value: totals?.total, Icon: TrendingDown },
-    { label: 'Doanh thu không Fresh', value: totals?.revenue, Icon: Wallet },
-    { label: 'Tỷ lệ CLKK / doanh thu', value: totals?.ratio, format: percent.format, Icon: Percent },
-    { label: 'GT VĐM (định mức 0,30%)', value: totals?.excess, Icon: CircleAlert },
+    { label: 'Tổng CLKK MCH3 (không Fresh)', value: totals?.total, Icon: TrendingDown, metric: 'variance' },
+    { label: 'Doanh thu không Fresh', value: totals?.revenue, Icon: Wallet, metric: 'revenue' },
+    { label: 'Tỷ lệ CLKK / doanh thu', value: totals?.ratio, format: percent.format, Icon: Percent, metric: 'ratio' },
+    { label: 'GT VĐM (định mức 0,30%)', value: totals?.excess, Icon: CircleAlert, metric: 'excess' },
   ];
 
 
@@ -215,7 +215,7 @@ export default function Dashboard({ syncRevision = 0, scope = null }) {
         </label>
       </div>
       <div className="dashboard-primary">
-        {primary.map(({ label, value, format, Icon }) => <div key={label}>
+        {primary.map(({ label, value, format, Icon, metric }) => <div key={label} data-metric={metric}>
           <Icon size={21} aria-hidden="true"/>
           <Readout label={label} value={value} format={format}/>
         </div>)}
@@ -296,7 +296,7 @@ export default function Dashboard({ syncRevision = 0, scope = null }) {
               <td data-label="Netoff" className={tone(row.net)}>{money(row.net)}</td>
               <td data-label="GT MCH3" className={tone(row.value)}>{row.value == null ? 'N/A' : money(row.value)}</td>
               <td data-label="Tỷ lệ MCH3" className={tone(row.ratio)}>{row.ratio == null ? 'N/A' : percent.format(row.ratio)}</td>
-              <td data-label="GT VĐM MCH3" className={tone(row.excess)}>{row.excess == null ? 'N/A' : money(row.excess)}</td>
+              <td data-label="GT VĐM MCH3" className="dashboard-excess">{row.excess == null ? 'N/A' : money(row.excess)}</td>
             </tr>)}</tbody>
           </table>
         </div>
