@@ -39,7 +39,7 @@ export async function readPostInventory(file, kind) {
       for (const {sku,price} of rows) {
         if (code(price)==='') continue;
         const value = number(price);
-        if (!(value > 0)) throw new Error(`Đơn giá của mã ${sku} phải là số dương.`);
+        if (value == null || value < 0) throw new Error(`Đơn giá của mã ${sku} phải là số từ 0 trở lên.`);
         if (prices.has(sku) && prices.get(sku)!==value) throw new Error(`Mã ${sku} có nhiều đơn giá khác nhau.`);
         prices.set(sku,value);
       }
@@ -88,7 +88,7 @@ export function analyzePostInventory(count, unitPrices, history, asOf, shelfLife
   return [...entries].map(([key,item]) => {
     const filePrice = prices.get(item.sku);
     const dsclPrice = !item.missingDelta && item.delta ? item.deltaValue / item.delta : null;
-    const price = filePrice > 0 ? filePrice : dsclPrice > 0 ? dsclPrice : null;
+    const price = filePrice >= 0 ? filePrice : dsclPrice > 0 ? dsclPrice : null;
     const qty = item.missingCount ? null : item.qty;
     const value = qty === 0 ? 0 : qty != null && price != null ? qty * price : null;
     const h = historyBySku.get(historyKey(item));
@@ -119,7 +119,7 @@ export function analyzePostInventory(count, unitPrices, history, asOf, shelfLife
     const needsData = qty == null || (qty > 0 && (value == null || (life !== 9999 && usage == null) || saleDays == null || receiptDays == null));
     const check = hsdRisk || movementRisk ? 'Cần kiểm tra' : needsData ? 'Thiếu dữ liệu' : qty <= 0 ? 'Không có tồn dương' : 'Chưa ghi nhận bất thường';
     return {...item,key,qty,book:item.missingBook ? null : item.book,price,
-      source:filePrice > 0 ? 'File đơn giá' : dsclPrice > 0 ? 'DSCL' : 'Thiếu đơn giá',
+      source:filePrice >= 0 ? 'File đơn giá' : dsclPrice > 0 ? 'DSCL' : 'Thiếu đơn giá',
       value,saleDay,receiptDay,saleDays,receiptDays,noSale,noReceipt,hasStoreHistory,hasHistory:Boolean(h),life,usage,expiryDate,hsdStatus,inventoryStatus,hsdRisk,movementRisk,needsData,check};
   });
 }
