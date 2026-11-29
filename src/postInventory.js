@@ -99,7 +99,7 @@ export function analyzePostInventory(count, stock, history, asOf, shelfLife = ne
     const saleDays = elapsed(saleDay), receiptDays = elapsed(receiptDay);
     const life = shelfLife.get(item.sku) ?? null;
     const usage = receiptDays != null && life > 0 && life !== 9999 ? receiptDays / life : null;
-    const expiry = usage == null ? null : usage >= 1 ? 'Hết HSD ước tính' : usage >= .85 ? 'Cận hạn ≥ 85%' : usage >= .70 ? 'Cận hạn ≥ 70%' : usage >= .50 ? 'Cận hạn ≥ 50%' : 'Cận hạn dưới 50%';
+    const expiry = usage == null ? null : usage >= 1 ? 'Hết HSD ước tính' : usage >= .85 ? 'Cận hạn ≥ 85%' : usage >= .70 ? 'Cận hạn ≥ 70%' : usage >= .50 ? 'Cận hạn ≥ 50%' : 'HSD < 50%';
     const hasStoreHistory = historyStores.has(item.store);
     const noSale = hasStoreHistory && (!code(h?.sale) || ['nosale','nosales','noslae'].includes(normalize(h?.sale)));
     const noReceipt = hasStoreHistory && receiptDays == null;
@@ -109,8 +109,8 @@ export function analyzePostInventory(count, stock, history, asOf, shelfLife = ne
     const expiryDate = receiptDays != null && life > 0 && expiryTimestamp <= Date.UTC(9999,11,31)
       ? new Date(expiryTimestamp).toISOString().slice(0,10) : null;
     const hsdStatus = noReceipt ? 'Không phát sinh NK'
-      : life === 9999 ? 'Bình thường'
-      : !(life > 0) ? 'Cận hạn dưới 50%'
+      : life === 9999 ? 'HSD < 50%'
+      : !(life > 0) ? 'HSD < 50%'
       : expiry ?? 'Chưa khớp Sale_GR';
     const inventoryStatus = !hasStoreHistory ? 'Chưa khớp Sale_GR'
       : movement ?? (saleDays == null ? 'Thiếu ngày bán hợp lệ' : 'Chưa ghi nhận bất thường');
