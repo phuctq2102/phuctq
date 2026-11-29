@@ -4,10 +4,11 @@ import { parseCountTimestamp } from './countRoundTime';
 const fields = {
   dscl: ['ma_sp', 'ten_sp', 'nganh_hang', 'nhom_vat_tu', 'dvt_co_ban', 'sl_so', 'sl_dem', 'gt_chenh_lech'],
   ct_kv: ['ma_sp', 'barcode', 'ten_sp', 'khu_vuc', 'dvt_nhap', 'sl_nhap', 'sl_dem', 'sl_so', 'round1_at', 'round2_at', 'nguoi_cap_nhat', 'nguoi_cap_nhat_round2'],
-  bc: ['ma_sp', 'barcode', 'ten_sp', 'khu_vuc', 'dvt_co_ban', 'sl_dem'],
+  bc: ['ma_sp', 'barcode', 'ten_sp', 'khu_vuc', 'dvt_co_ban', 'sl_dem', 'hsd_ngay'],
 };
 
 const aliases = {
+  hsd_ngay: ['hsd', 'hsd ngay', 'han su dung ngay'],
   ma_sp: ['ma_sp', 'ma san pham', 'ma sp', 'material', 'vat tu'],
   ten_sp: ['ten_sp', 'ten san pham', 'ten sp', 'mo ta vat tu'],
   nganh_hang: ['nganh_hang', 'nganh hang'],
@@ -74,13 +75,15 @@ export async function parseExcel(file, table, { dashboardDscl = false } = {}) {
   if (!worksheet) throw Error('Không tìm thấy sheet Excel');
 
   const matrix = XLSX.utils.sheet_to_json(worksheet, { header: 1, defval: '', raw: true, range: 0 });
-  const headIndex = matrix.findIndex(row => row.some(value => mapping[norm(value)] === 'ma_sp'));
+  const headIndex = matrix.findIndex(row => row.some(value => mapping[norm(value)] === 'ma_sp' || (table === 'bc' && norm(value) === 'product id')));
   if (headIndex < 0) throw Error('Không tìm thấy cột Mã SP / Mã sản phẩm / Vật tư');
 
   const header = matrix[headIndex];
   const tableFields = dashboardDscl ? [...fields[table], 'ma_ch'] : fields[table];
   const colmap = header.map(value => {
     const field = norm(value).replace(/\b(roud|round)([12])\b/g, '$1 $2');
+    if (table === 'bc' && field === 'product id') return 'ma_sp';
+    if (table === 'bc' && field === 'product name') return 'ten_sp';
     if (dashboardDscl && ['nha may', 'plant', 'ma sap', 'ma ch'].includes(field)) return 'ma_ch';
     return mapping[field] || null;
   });
@@ -133,6 +136,13 @@ export async function parseExcel(file, table, { dashboardDscl = false } = {}) {
         const timestamp = parseCountTimestamp(value, workbook.Workbook?.WBProps?.date1904);
         if (!timestamp) throw Error(`Dòng Excel ${index + 1}: ${header[column]} không phải ngày giờ hợp lệ.`);
         record[key] = timestamp;
+        return;
+      }
+
+      if (key === 'hsd_ngay') {
+        const days = numberValue(value, `Dòng Excel ${index + 1}, HSD`);
+        if (!Number.isInteger(days) || days < 1 || days > 2147483647) throw Error(`Dòng Excel ${index + 1}: HSD phải là số ngày nguyên dương.`);
+        record[key] = days;
         return;
       }
 

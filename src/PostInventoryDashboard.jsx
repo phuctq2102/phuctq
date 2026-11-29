@@ -1,24 +1,48 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { analyzePostInventory, readPostInventory } from './postInventory';
 import './postInventory.css';
+import { supabase } from './supabase';
 
 const decimal = new Intl.NumberFormat('vi-VN',{maximumFractionDigits:2});
 const vnd = new Intl.NumberFormat('vi-VN',{style:'currency',currency:'VND'});
 const pct = new Intl.NumberFormat('vi-VN',{style:'percent',maximumFractionDigits:1});
 const show = (value, format=decimal) => value == null ? '—' : format.format(value);
-const inputs = [['count','DSCL đã chốt'],['stock','Tồn kho SAP'],['history','Lịch sử bán, nhập và HSD (tùy chọn)']];
-const columns = ['Mã và tên hàng','Tồn sổ DSCL','SL chốt','Đơn giá','GT tồn chốt','Nguồn giá','Ngày từ lần bán','Ngày từ lần nhập','% HSD đã dùng','Rủi ro'];
+const inputs = [['count','DSCL đã chốt'],['stock','Tồn kho SAP'],['history','Lịch sử bán và nhập (tùy chọn)']];
+const columns = ['Mã và tên hàng','Tồn sổ DSCL','SL chốt','Đơn giá','GT tồn chốt','Nguồn giá','Ngày từ lần bán','Ngày từ lần nhập','HSD từ BC','% HSD đã dùng','Rủi ro'];
 
 export default function PostInventoryDashboard() {
   const [files,setFiles] = useState({});
   const [busy,setBusy] = useState(false);
   const [error,setError] = useState('');
+  const [bc,setBc] = useState(null);
+  const countFile = files.count;
+  useEffect(() => {
+    if (!countFile) return;
+    let active = true;
+    async function loadShelfLife() {
+      try {
+        const codes = [...new Set(countFile.rows.map(row => row.sku))];
+        const shelfLife = new Map();
+        for (let offset=0;offset<codes.length;offset+=500) {
+          const {data,error} = await supabase.rpc('v10_bc_hsd',{p_codes:codes.slice(offset,offset+500)});
+          if (!active) return;
+          if (error) throw error;
+          for (const row of data) shelfLife.set(row.ma_sp,row.hsd_ngay);
+        }
+        setBc({file:countFile,shelfLife});
+      } catch (error) {
+        if (active) setBc({file:countFile,error:error.message});
+      }
+    }
+    loadShelfLife();
+    return () => {active=false;};
+  },[countFile]);
   const [store,setStore] = useState('');
   const [search,setSearch] = useState('');
   const [filter,setFilter] = useState('all');
   const [page,setPage] = useState(0);
   const [asOf,setAsOf] = useState(()=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Bangkok'}).format(new Date()));
-  const rows = useMemo(()=>files.count && files.stock ? analyzePostInventory(files.count.rows,files.stock.rows,files.history?.rows ?? [],asOf) : [],[files,asOf]);
+  const rows = useMemo(()=>files.count && files.stock ? analyzePostInventory(files.count.rows,files.stock.rows,files.history?.rows ?? [],asOf,bc?.file===countFile ? bc.shelfLife : undefined) : [],[files,asOf,bc,countFile]);
   const scoped = rows.filter(row=>!store || row.store===store);
   const listed = scoped.filter(row=>(filter==='all' || (filter==='cost' && row.value==null) || (filter==='risk' && row.qty>0 && (row.usage>=.5 || row.movement)))
     && `${row.sku} ${row.name} ${row.group}`.toLowerCase().includes(search.trim().toLowerCase()))
@@ -56,7 +80,9 @@ export default function PostInventoryDashboard() {
         {files[key] && <small>{files[key].name} · {decimal.format(files[key].rows.length)} dòng</small>}
       </label>)}</div>
       <p className="dashboard-caption">Giá ưu tiên theo Tồn kho SAP. Khi thiếu giá SAP, V10 lấy giá trị chênh lệch chia lượng chênh lệch của cùng mã trong DSCL nếu suy ra được đơn giá dương.</p>
-      <p className="dashboard-caption">File lịch sử dùng các cột Nhà máy, Vật tư, Ngày bán gần nhất, Ngày nhập gần nhất và HSD (ngày). Các file chỉ dùng trong phiên đang mở.</p>
+      <p className="dashboard-caption">File lịch sử dùng các cột Nhà máy, Vật tư, Ngày bán gần nhất và Ngày nhập gần nhất. HSD lấy từ BC theo mã sản phẩm. Các file chỉ dùng trong phiên đang mở.</p>
+      {countFile && bc?.file!==countFile && <p role="status">Đang tra HSD trong BC…</p>}
+      {bc?.file===countFile && bc?.error && <p role="alert">Không đọc được HSD từ BC. {bc.error}</p>}
       {busy && <p role="status">Đang đọc Excel…</p>}{error && <p role="alert">{error}</p>}
     </section>
     {!!rows.length && <>
@@ -89,7 +115,7 @@ export default function PostInventoryDashboard() {
         <div className="tablewrap"><table className="post-stock-table"><thead><tr>{columns.map(label=><th key={label} scope="col">{label}</th>)}</tr></thead>
           <tbody>{listed.slice(page*30,page*30+30).map(row=><tr key={row.key}>
             <th scope="row">{row.sku} · {row.name}<small>{row.store} · {row.unit} · {row.group}</small></th>
-            {[show(row.book),show(row.qty),show(row.price,vnd),show(row.value,vnd),row.source,show(row.saleDays),show(row.receiptDays),show(row.usage,pct),row.qty>0 ? [row.expiry,row.movement].filter(Boolean).join(' · ') || '—' : '—']
+            {[show(row.book),show(row.qty),show(row.price,vnd),show(row.value,vnd),row.source,show(row.saleDays),show(row.receiptDays),row.life===9999 ? 'Không áp dụng' : show(row.life),show(row.usage,pct),row.qty>0 ? [row.expiry,row.movement].filter(Boolean).join(' · ') || '—' : '—']
               .map((value,index)=><td key={columns[index+1]} data-label={columns[index+1]}>{value}</td>)}
           </tr>)}</tbody></table></div>
         <div className="recap-pagination"><span>{show(listed.length)} dòng</span><div>

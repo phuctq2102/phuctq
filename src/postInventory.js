@@ -8,7 +8,7 @@ const schemas = {
   count: { store:'Nhà máy',sku:'Vật tư',unit:'Đơn vị đo lường cb',name:'Mô tả vật tư',group:'Nhóm vật tư',
     qty:'Số lượng được đếm',book:'Số lượng trên sổ',delta:'Lượng chênh lệch',deltaValue:'Số tiền chênh lệch' },
   stock: { store:'Nhà máy',sku:'Vật tư',unit:'Đơn vị đo lường cb',qty:'Không hạn chế',value:'Gtrị kg giới hạn' },
-  history: { store:'Nhà máy',sku:'Vật tư',sale:'Ngày bán gần nhất',receipt:'Ngày nhập gần nhất',life:'HSD (ngày)' },
+  history: { store:'Nhà máy',sku:'Vật tư',sale:'Ngày bán gần nhất',receipt:'Ngày nhập gần nhất' },
 };
 const materialKey = row => JSON.stringify([row.store,row.sku,row.unit]);
 const historyKey = row => JSON.stringify([row.store,row.sku]);
@@ -39,7 +39,7 @@ function dayNumber(value) {
   return Number.isFinite(day) ? Math.floor(day / 86400000) : null;
 }
 
-export function analyzePostInventory(count, stock, history, asOf) {
+export function analyzePostInventory(count, stock, history, asOf, shelfLife = new Map()) {
   const inventory = new Map();
   for (const row of stock) {
     const key = materialKey(row);
@@ -81,11 +81,11 @@ export function analyzePostInventory(count, stock, history, asOf) {
       return day == null || today == null || day > today ? null : today-day;
     };
     const saleDays = elapsed(h?.sale), receiptDays = elapsed(h?.receipt);
-    const life = number(h?.life);
-    const usage = receiptDays != null && life > 0 ? receiptDays / life : null;
+    const life = shelfLife.get(item.sku) ?? null;
+    const usage = receiptDays != null && life > 0 && life !== 9999 ? receiptDays / life : null;
     const expiry = usage == null ? null : usage >= 1 ? 'Hết HSD ước tính' : usage >= .85 ? 'Cận hạn ≥ 85%' : usage >= .70 ? 'Cận hạn ≥ 70%' : usage >= .50 ? 'Cận hạn ≥ 50%' : 'Dưới 50% HSD';
     const threshold = [365,180,90].find(days => saleDays != null && receiptDays != null && saleDays >= days && receiptDays >= days);
     const movement = threshold ? `Nghi vấn tồn ảo ≥ ${threshold} ngày` : saleDays != null && saleDays >= 90 ? 'Non-Moving' : null;
-    return {...item,key,qty,book:item.missingBook ? null : item.book,price,source:sapPrice > 0 ? 'SAP' : dsclPrice > 0 ? 'DSCL' : 'Thiếu đơn giá',value,saleDays,receiptDays,usage,expiry,movement};
+    return {...item,key,qty,book:item.missingBook ? null : item.book,price,source:sapPrice > 0 ? 'SAP' : dsclPrice > 0 ? 'DSCL' : 'Thiếu đơn giá',value,saleDays,receiptDays,life,usage,expiry,movement};
   });
 }
