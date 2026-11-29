@@ -2,13 +2,14 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { analyzePostInventory, readPostInventory } from './postInventory';
 import './postInventory.css';
 import { supabase } from './supabase';
+import { monthlySaleHistory } from './postInventoryHistory';
 
 const decimal = new Intl.NumberFormat('vi-VN',{maximumFractionDigits:2});
 const vnd = new Intl.NumberFormat('vi-VN',{style:'currency',currency:'VND'});
 const unitPrice = new Intl.NumberFormat('vi-VN',{style:'currency',currency:'VND',maximumFractionDigits:2});
 const pct = new Intl.NumberFormat('vi-VN',{style:'percent',maximumFractionDigits:1});
 const show = (value, format=decimal) => value == null ? '—' : format.format(value);
-const inputs = [['count','DSCL đã chốt'],['stock','Tồn kho SAP'],['history','Lịch sử bán và nhập (tùy chọn)']];
+const inputs = [['stock','Tồn kho ngày D'],['history','Sale_GR đầu tháng (tùy chọn)']];
 const columns = ['Mã và tên hàng','Tồn sổ DSCL','SL chốt','Đơn giá','GT tồn chốt','Nguồn giá','Ngày từ lần bán','Ngày từ lần nhập','HSD từ BC','% HSD đã dùng','Ngày hết hạn ước tính','Trạng thái HSD','Rủi ro tồn kho','Kiểm tra'];
 
 function summarizeGroups(rows, status) {
@@ -35,12 +36,54 @@ function RiskGroups({ title, groups }) {
   </section>;
 }
 
-export default function PostInventoryDashboard() {
+export default function PostInventoryDashboard({ userId }) {
   const [files,setFiles] = useState({});
   const [busy,setBusy] = useState(false);
   const [error,setError] = useState('');
   const [bc,setBc] = useState(null);
-  const countFile = files.count;
+  const [dscl,setDscl] = useState(null);
+  const [sourceStore,setSourceStore] = useState('');
+  const [history,setHistory] = useState(null);
+  const [historyError,setHistoryError] = useState('');
+  const [asOf,setAsOf] = useState(()=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Bangkok'}).format(new Date()));
+  const monthKey = asOf ? `${userId}|${asOf.slice(0,7)}` : '';
+  useEffect(() => {
+    let active = true;
+    async function readDscl() {
+      try {
+        const rows = [];
+        for (let offset=0;;offset+=500) {
+          const {data,error} = await supabase.from('dscl')
+            .select('ma_sp,ten_sp,nhom_vat_tu,dvt_co_ban,sl_so,sl_dem,gt_chenh_lech')
+            .order('id').range(offset,offset+499);
+          if (!active) return;
+          if (error) throw error;
+          rows.push(...data);
+          if (data.length<500) break;
+        }
+        setDscl({rows});
+      } catch (error) {
+        if (active) setDscl({error:error.message});
+      }
+    }
+    readDscl();
+    return () => {active=false;};
+  },[]);
+  useEffect(() => {
+    let active = true;
+    setHistoryError('');
+    if (monthKey) monthlySaleHistory(monthKey).then(file => {
+      if (active) setHistory({key:monthKey,file});
+    }).catch(error => {if(active)setHistoryError(error?.message || 'Không đọc được Sale_GR đã lưu.');});
+    return () => {active=false;};
+  },[monthKey]);
+  const historyFile = history?.key===monthKey ? history.file : null;
+  const stockStores = [...new Set((files.stock?.rows ?? []).map(row=>row.store))].sort();
+  const assignedStore = sourceStore;
+  const countFile = useMemo(() => dscl?.rows?.length ? {rows:dscl.rows.map(row=>({
+    store:assignedStore,sku:String(row.ma_sp).trim(),name:row.ten_sp,group:row.nhom_vat_tu,unit:String(row.dvt_co_ban??'').trim(),
+    book:row.sl_so,qty:row.sl_dem,deltaValue:row.gt_chenh_lech,
+  }))} : null,[dscl,assignedStore]);
   useEffect(() => {
     if (!countFile) return;
     let active = true;
@@ -66,8 +109,9 @@ export default function PostInventoryDashboard() {
   const [search,setSearch] = useState('');
   const [filter,setFilter] = useState('all');
   const [page,setPage] = useState(0);
-  const [asOf,setAsOf] = useState(()=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Bangkok'}).format(new Date()));
-  const rows = useMemo(()=>files.count && files.stock ? analyzePostInventory(files.count.rows,files.stock.rows,files.history?.rows ?? [],asOf,bc?.file===countFile ? bc.shelfLife : undefined) : [],[files,asOf,bc,countFile]);
+  const rows = useMemo(()=>countFile && files.stock && assignedStore
+    ? analyzePostInventory(countFile.rows,files.stock.rows,historyFile?.rows ?? [],asOf,bc?.file===countFile ? bc.shelfLife : undefined)
+    : [],[countFile,files.stock,assignedStore,historyFile,asOf,bc]);
   const scope = rows.filter(row=>!store || row.store===store);
   const query = search.trim().toLowerCase();
   const listed = scope.filter(row=>(filter==='all' || (filter==='cost' && row.value==null) ||
@@ -87,7 +131,14 @@ export default function PostInventoryDashboard() {
     setBusy(true);setError('');
     try {
       const next=await readPostInventory(file,kind);
-      setFiles(previous=>({...previous,[kind]:{name:file.name,rows:next}}));
+      const imported = {name:file.name,rows:next};
+      if (kind==='history') {
+        await monthlySaleHistory(monthKey,imported);
+        setHistory({key:monthKey,file:imported});
+      } else {
+        setFiles(previous=>({...previous,stock:imported}));
+        setSourceStore('');
+      }
       setStore('');setPage(0);
     } catch (err) {setError(`${file.name} · ${err.message}`);}
     finally {setBusy(false);}
@@ -96,12 +147,21 @@ export default function PostInventoryDashboard() {
   return <div className="dashboard-view post-stock">
     <section className="panel dashboard-panel">
       <h2>Nguồn dữ liệu</h2>
-      <div className="recap-filters">{inputs.map(([key,label])=><label key={key}>{label}
-        <input type="file" accept=".xlsx,.xls" disabled={busy} onChange={e=>load(e,key)}/>
-        {files[key] && <small>{files[key].name} · {decimal.format(files[key].rows.length)} dòng</small>}
-      </label>)}</div>
+      <p className="dashboard-caption">DSCL lấy từ Danh sách mã hàng: {dscl?.error ? dscl.error : !dscl ? 'Đang đọc…' : `${show(dscl.rows.length)} dòng`}.</p>
+      <div className="recap-filters">
+      <label>Ngày phân tích<input type="date" value={asOf} disabled={busy} onChange={e=>{setAsOf(e.target.value);setPage(0);}}/></label>
+      {inputs.map(([key,label])=><label key={key}>{label}
+        <input type="file" accept=".xlsx,.xls" disabled={busy || (key==='history' && !monthKey)} onChange={e=>load(e,key)}/>
+        {(key==='history' ? historyFile : files.stock) && <small>{(key==='history' ? historyFile : files.stock).name}</small>}
+      </label>)}
+      {stockStores.length>0 && <label>Cửa hàng của DSCL<select value={sourceStore} onChange={e=>{setSourceStore(e.target.value);setStore('');setPage(0);}}>
+        <option value="">Chọn CH</option>{stockStores.map(key=><option key={key}>{key}</option>)}
+      </select></label>}
+      </div>
+      {stockStores.length>0 && !assignedStore && <p className="dashboard-caption">Chọn CH của DSCL để ghép với tồn kho ngày D.</p>}
+      {historyError && <p role="alert">{historyError}</p>}
       <p className="dashboard-caption">Giá ưu tiên theo Tồn kho SAP. Khi thiếu giá SAP, V10 lấy giá trị chênh lệch chia lượng chênh lệch của cùng mã trong DSCL nếu suy ra được đơn giá dương.</p>
-      <p className="dashboard-caption">File lịch sử nhận cả Store, Article, Last GR Date, Last Sales Date và tên cột tương ứng bằng tiếng Việt. HSD lấy từ BC theo mã sản phẩm. Các file chỉ dùng trong phiên đang mở.</p>
+      <p className="dashboard-caption">File lịch sử nhận cả Store, Article, Last GR Date, Last Sales Date và tên cột tương ứng bằng tiếng Việt. HSD lấy từ BC theo mã sản phẩm. Sale_GR được lưu theo tháng trên trình duyệt này. File tồn ngày D dùng trong phiên đang mở.</p>
       {countFile && bc?.file!==countFile && <p role="status">Đang tra HSD trong BC…</p>}
       {bc?.file===countFile && bc?.error && <p role="alert">Không đọc được HSD từ BC. {bc.error}</p>}
       {busy && <p role="status">Đang đọc Excel…</p>}{error && <p role="alert">{error}</p>}
@@ -111,7 +171,6 @@ export default function PostInventoryDashboard() {
         <h2>Tồn kho đã chốt</h2>
         <div className="recap-filters">
           <label>Cửa hàng<select value={store} onChange={e=>{setStore(e.target.value);setPage(0);}}><option value="">Tất cả</option>{[...new Set(rows.map(r=>r.store))].sort().map(key=><option key={key}>{key}</option>)}</select></label>
-          <label>Ngày phân tích<input type="date" value={asOf} onChange={e=>{setAsOf(e.target.value);setPage(0);}}/></label>
           <label>Mã hoặc tên hàng<input type="search" value={search} onChange={e=>{setSearch(e.target.value);setPage(0);}}/></label>
           <label>Trạng thái<select value={filter} onChange={e=>{setFilter(e.target.value);setPage(0);}}><option value="all">Tất cả</option><option value="cost">Thiếu giá trị tồn</option><option value="risk">Có cờ rủi ro</option><option value="missing">Thiếu dữ liệu</option></select></label>
         </div>

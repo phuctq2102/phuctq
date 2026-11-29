@@ -262,7 +262,7 @@ export async function replaceTable(supabase, table, rows, onProgress = () => {})
     throw Error('Thay thế không thành công: ' + error.message + ' (giao dịch rollback nếu SQL phát sinh lỗi)');
   }
 
-  if (table === 'dscl' && !dashboardDscl) {
+  if (table === 'dscl') {
     const sample = rows.find(row => row.sl_dem !== 0);
     const { data: check, error: checkError } = await supabase
       .from('dscl')
