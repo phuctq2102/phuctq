@@ -10,6 +10,7 @@ const schemas = {
   stock: { store:'Nhà máy',sku:'Vật tư',unit:'Đơn vị đo lường cb',qty:'Không hạn chế',value:'Gtrị kg giới hạn' },
   history: { store:'Nhà máy',sku:'Vật tư',sale:'Ngày bán gần nhất',receipt:'Ngày nhập gần nhất' },
 };
+const historyHeaders = {store:'Store',sku:'Article',sale:'Last Sales Date',receipt:'Last GR Date'};
 const materialKey = row => JSON.stringify([row.store,row.sku,row.unit]);
 const historyKey = row => JSON.stringify([row.store,row.sku]);
 
@@ -18,15 +19,23 @@ export async function readPostInventory(file, kind) {
   const schema = schemas[kind];
   for (const sheet of book.SheetNames) {
     const grid = XLSX.utils.sheet_to_json(book.Sheets[sheet], { header:1, defval:null });
-    const header = grid.findIndex(row => Object.values(schema).every(label => row.some(cell => normalize(cell) === normalize(label))));
+    const fields = Object.entries(schema).map(([field,label]) => [
+      field, new Set([label, ...(kind === 'history' ? [historyHeaders[field]] : [])].map(normalize)),
+    ]);
+    let columns;
+    const header = grid.findIndex(row => {
+      const names = row.map(normalize);
+      columns = fields.map(([field, aliases]) => [field,names.findIndex(name => aliases.has(name))]);
+      return columns.every(([,index]) => index >= 0);
+    });
     if (header < 0) continue;
-    const columns = Object.entries(schema).map(([field,label]) => [field,grid[header].findIndex(cell => normalize(cell) === normalize(label))]);
     const rows = grid.slice(header+1).map(row => Object.fromEntries(columns.map(([field,i]) => [field,row[i]])))
       .filter(row => code(row.store) && code(row.sku))
       .map(row => ({...row,store:code(row.store),sku:code(row.sku),unit:code(row.unit)}));
     if (rows.length) return rows;
   }
-  throw new Error(`Không tìm thấy dòng dữ liệu với các cột: ${Object.values(schema).join(', ')}.`);
+  const labels = kind === 'history' ? Object.values(historyHeaders) : Object.values(schema);
+  throw new Error(`Không tìm thấy dòng dữ liệu với các cột: ${labels.join(', ')}.`);
 }
 
 function dayNumber(value) {
@@ -34,9 +43,12 @@ function dayNumber(value) {
   if (typeof value === 'number') return Math.floor(value) - 25569;
   if (value instanceof Date) return Number.isFinite(+value) ? Math.floor(+value / 86400000) : null;
   const input = code(value);
-  const vietnamese = input.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
-  const day = Date.parse(vietnamese ? `${vietnamese[3]}-${vietnamese[2].padStart(2,'0')}-${vietnamese[1].padStart(2,'0')}` : input);
-  return Number.isFinite(day) ? Math.floor(day / 86400000) : null;
+  const local = input.match(/^(\d{1,2})[./](\d{1,2})[./](\d{4})$/);
+  const iso = local ? `${local[3]}-${local[2].padStart(2,'0')}-${local[1].padStart(2,'0')}` : input;
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(iso)) return null;
+  const timestamp = Date.parse(iso);
+  return Number.isFinite(timestamp) && new Date(timestamp).toISOString().slice(0,10) === iso
+    ? timestamp / 86400000 : null;
 }
 
 export function analyzePostInventory(count, stock, history, asOf, shelfLife = new Map()) {
@@ -86,6 +98,6 @@ export function analyzePostInventory(count, stock, history, asOf, shelfLife = ne
     const expiry = usage == null ? null : usage >= 1 ? 'Hết HSD ước tính' : usage >= .85 ? 'Cận hạn ≥ 85%' : usage >= .70 ? 'Cận hạn ≥ 70%' : usage >= .50 ? 'Cận hạn ≥ 50%' : 'Dưới 50% HSD';
     const threshold = [365,180,90].find(days => saleDays != null && receiptDays != null && saleDays >= days && receiptDays >= days);
     const movement = threshold ? `Nghi vấn tồn ảo ≥ ${threshold} ngày` : saleDays != null && saleDays >= 90 ? 'Non-Moving' : null;
-    return {...item,key,qty,book:item.missingBook ? null : item.book,price,source:sapPrice > 0 ? 'SAP' : dsclPrice > 0 ? 'DSCL' : 'Thiếu đơn giá',value,saleDays,receiptDays,life,usage,expiry,movement};
+    return {...item,key,qty,book:item.missingBook ? null : item.book,price,source:sapPrice > 0 ? 'SAP' : dsclPrice > 0 ? 'DSCL' : 'Thiếu đơn giá',value,saleDays,receiptDays,hasHistory:Boolean(h),life,usage,expiry,movement};
   });
 }

@@ -44,6 +44,7 @@ export default function PostInventoryDashboard() {
   const [asOf,setAsOf] = useState(()=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Bangkok'}).format(new Date()));
   const rows = useMemo(()=>files.count && files.stock ? analyzePostInventory(files.count.rows,files.stock.rows,files.history?.rows ?? [],asOf,bc?.file===countFile ? bc.shelfLife : undefined) : [],[files,asOf,bc,countFile]);
   const scoped = rows.filter(row=>!store || row.store===store);
+  const matched = scoped.filter(row=>row.hasHistory).length;
   const listed = scoped.filter(row=>(filter==='all' || (filter==='cost' && row.value==null) || (filter==='risk' && row.qty>0 && (row.usage>=.5 || row.movement)))
     && `${row.sku} ${row.name} ${row.group}`.toLowerCase().includes(search.trim().toLowerCase()))
     .sort((a,b)=>(b.value ?? -Infinity)-(a.value ?? -Infinity) || a.sku.localeCompare(b.sku));
@@ -80,7 +81,7 @@ export default function PostInventoryDashboard() {
         {files[key] && <small>{files[key].name} · {decimal.format(files[key].rows.length)} dòng</small>}
       </label>)}</div>
       <p className="dashboard-caption">Giá ưu tiên theo Tồn kho SAP. Khi thiếu giá SAP, V10 lấy giá trị chênh lệch chia lượng chênh lệch của cùng mã trong DSCL nếu suy ra được đơn giá dương.</p>
-      <p className="dashboard-caption">File lịch sử dùng các cột Nhà máy, Vật tư, Ngày bán gần nhất và Ngày nhập gần nhất. HSD lấy từ BC theo mã sản phẩm. Các file chỉ dùng trong phiên đang mở.</p>
+      <p className="dashboard-caption">File lịch sử nhận cả Store, Article, Last GR Date, Last Sales Date và tên cột tương ứng bằng tiếng Việt. HSD lấy từ BC theo mã sản phẩm. Các file chỉ dùng trong phiên đang mở.</p>
       {countFile && bc?.file!==countFile && <p role="status">Đang tra HSD trong BC…</p>}
       {bc?.file===countFile && bc?.error && <p role="alert">Không đọc được HSD từ BC. {bc.error}</p>}
       {busy && <p role="status">Đang đọc Excel…</p>}{error && <p role="alert">{error}</p>}
@@ -100,6 +101,10 @@ export default function PostInventoryDashboard() {
       </section>
       <section className="panel dashboard-panel">
         <h2>Phân tích rủi ro</h2>
+        {files.history && <p className="dashboard-caption">
+          Ghép được {show(matched)}/{show(scoped.length)} dòng tồn chốt theo mã CH và mã hàng.
+          {!matched && ' Kiểm tra mã CH trong Sale_GR và DSCL.'}
+        </p>}
         {groups.size ? <ul className="post-stock-risks">{[...groups].map(([label,g])=><li key={label}>{label}<strong>{show(g.count)} mã · {g.priced ? show(g.value,vnd):'Thiếu giá'}</strong></li>)}</ul>
           : <p className="dashboard-caption">{files.history ? 'Chưa ghi nhận cờ rủi ro trong dữ liệu có đủ căn cứ.' : 'Nhập file lịch sử để xem nhóm cận hạn, Non-Moving và nghi vấn tồn ảo.'}</p>}
         {files.history && <p className="dashboard-caption">HSD được ước tính theo lần nhập gần nhất. Một mã có thể có cả cờ HSD và cờ luân chuyển.</p>}
