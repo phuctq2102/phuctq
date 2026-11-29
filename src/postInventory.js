@@ -17,8 +17,10 @@ const historyKey = row => JSON.stringify([row.store,row.sku]);
 export async function readPostInventory(file, kind) {
   const book = XLSX.read(await file.arrayBuffer(), { cellDates:true });
   const schema = schemas[kind];
+  let looksLikeDscl = false;
   for (const sheet of book.SheetNames) {
     const grid = XLSX.utils.sheet_to_json(book.Sheets[sheet], { header:1, defval:null });
+    if (kind === 'stock') looksLikeDscl ||= grid.some(row => row.some(cell => normalize(cell) === normalize(schemas.count.qty)));
     const fields = Object.entries(schema).map(([field,label]) => [
       field, new Set([label, ...(kind === 'history' ? [historyHeaders[field], ...(field === 'sale' ? ['Last Sale Date'] : [])] : [])].map(normalize)),
     ]);
@@ -34,6 +36,7 @@ export async function readPostInventory(file, kind) {
       .map(row => ({...row,store:code(row.store),sku:code(row.sku),unit:code(row.unit)}));
     if (rows.length) return rows;
   }
+  if (looksLikeDscl) throw new Error('Đây là file DSCL. Dashboard đã lấy DSCL từ Danh sách mã hàng. Hãy chọn file Tồn kho SAP có cột Không hạn chế và Gtrị kg giới hạn.');
   const labels = kind === 'history' ? Object.values(historyHeaders) : Object.values(schema);
   throw new Error(`Không tìm thấy dòng dữ liệu với các cột: ${labels.join(', ')}.`);
 }

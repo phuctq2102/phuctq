@@ -14,7 +14,7 @@ const historyDate = (day,elapsed) => {
   const date = new Date(day * 86400000).toISOString().slice(0,10).split('-').reverse().join('/');
   return <>{date}<small>{elapsed == null ? 'Sau ngày phân tích' : `${show(elapsed)} ngày trước`}</small></>;
 };
-const inputs = [['stock','Tồn kho ngày D'],['history','Sale_GR đầu tháng (tùy chọn)']];
+const inputs = [['stock','Tồn kho SAP ngày D'],['history','Sale_GR đầu tháng (tùy chọn)']];
 const columns = ['Mã và tên hàng','Tồn sổ DSCL','SL chốt','Đơn giá','GT tồn chốt','Nguồn giá','Bán gần nhất','Nhập gần nhất','HSD từ BC','% HSD đã dùng','Ngày hết hạn ước tính','Trạng thái HSD','Rủi ro tồn kho','Kiểm tra'];
 
 function summarizeGroups(rows, status) {
@@ -114,8 +114,8 @@ export default function PostInventoryDashboard({ userId }) {
   const [search,setSearch] = useState('');
   const [filter,setFilter] = useState('all');
   const [page,setPage] = useState(0);
-  const rows = useMemo(()=>countFile && files.stock && assignedStore
-    ? analyzePostInventory(countFile.rows,files.stock.rows,historyFile?.rows ?? [],asOf,bc?.file===countFile ? bc.shelfLife : undefined)
+  const rows = useMemo(()=>countFile
+    ? analyzePostInventory(countFile.rows,assignedStore ? files.stock?.rows ?? [] : [],assignedStore ? historyFile?.rows ?? [] : [],asOf,bc?.file===countFile ? bc.shelfLife : undefined)
     : [],[countFile,files.stock,assignedStore,historyFile,asOf,bc]);
   const scope = rows.filter(row=>!store || row.store===store);
   const query = search.trim().toLowerCase();
@@ -165,6 +165,7 @@ export default function PostInventoryDashboard({ userId }) {
       </div>
       {stockStores.length>0 && !assignedStore && <p className="dashboard-caption">Chọn CH của DSCL để ghép với tồn kho ngày D.</p>}
       {historyError && <p role="alert">{historyError}</p>}
+      {!files.stock && <p className="dashboard-caption">Bảng đang hiển thị SL chốt từ DSCL. Chọn file Tồn kho SAP để định giá và chọn cửa hàng để đối chiếu Sale_GR.</p>}
       <p className="dashboard-caption">Giá ưu tiên theo Tồn kho SAP. Khi thiếu giá SAP, V10 lấy giá trị chênh lệch chia lượng chênh lệch của cùng mã trong DSCL nếu suy ra được đơn giá dương.</p>
       <p className="dashboard-caption">File lịch sử nhận cả Store, Article, Last GR Date, Last Sale Date / Last Sales Date và tên cột tương ứng bằng tiếng Việt. HSD lấy từ BC theo mã sản phẩm. Sale_GR được lưu theo tháng trên trình duyệt này. File tồn ngày D dùng trong phiên đang mở.</p>
       {countFile && bc?.file!==countFile && <p role="status">Đang tra HSD trong BC…</p>}
@@ -175,7 +176,7 @@ export default function PostInventoryDashboard({ userId }) {
       <section className="panel dashboard-panel">
         <h2>Tồn kho đã chốt</h2>
         <div className="recap-filters">
-          <label>Cửa hàng<select value={store} onChange={e=>{setStore(e.target.value);setPage(0);}}><option value="">Tất cả</option>{[...new Set(rows.map(r=>r.store))].sort().map(key=><option key={key}>{key}</option>)}</select></label>
+          <label>Cửa hàng<select value={store} onChange={e=>{setStore(e.target.value);setPage(0);}}><option value="">Tất cả</option>{[...new Set(rows.map(r=>r.store).filter(Boolean))].sort().map(key=><option key={key}>{key}</option>)}</select></label>
           <label>Mã hoặc tên hàng<input type="search" value={search} onChange={e=>{setSearch(e.target.value);setPage(0);}}/></label>
           <label>Trạng thái<select value={filter} onChange={e=>{setFilter(e.target.value);setPage(0);}}><option value="all">Tất cả</option><option value="cost">Thiếu giá trị tồn</option><option value="risk">Có cờ rủi ro</option><option value="missing">Thiếu dữ liệu</option></select></label>
         </div>
@@ -200,8 +201,8 @@ export default function PostInventoryDashboard({ userId }) {
         <div className="tablewrap"><table className="post-stock-table"><thead><tr>{columns.map(label=><th key={label} scope="col">{label}</th>)}</tr></thead>
           <tbody>{listed.slice(page*30,page*30+30).map(row=><tr key={row.key}>
             <th scope="row">{row.sku} · {row.name}<small>{row.store} · {row.unit} · {row.group}</small></th>
-            {[show(row.book),show(row.qty),show(row.price,unitPrice),show(row.value,vnd),row.source,row.noSale ? 'No Sale' : historyDate(row.saleDay,row.saleDays),historyDate(row.receiptDay,row.receiptDays),row.life===9999 ? 'Không áp dụng' : show(row.life),show(row.usage,pct),row.expiryDate?.split('-').reverse().join('/') ?? '—',row.hsdStatus === 'Chưa khớp Sale_GR' && !historyFile ? 'Chưa có Sale_GR tháng này' : row.hsdStatus,
-              !historyFile ? 'Chưa có Sale_GR tháng này' : row.inventoryStatus,row.check]
+            {[show(row.book),show(row.qty),show(row.price,unitPrice),show(row.value,vnd),row.source,row.noSale ? 'No Sale' : historyDate(row.saleDay,row.saleDays),historyDate(row.receiptDay,row.receiptDays),row.life===9999 ? 'Không áp dụng' : show(row.life),show(row.usage,pct),row.expiryDate?.split('-').reverse().join('/') ?? '—',row.hsdStatus === 'Chưa khớp Sale_GR' && !assignedStore ? 'Chưa chọn CH' : row.hsdStatus === 'Chưa khớp Sale_GR' && !historyFile ? 'Chưa có Sale_GR tháng này' : row.hsdStatus,
+              !assignedStore ? 'Chưa chọn CH' : !historyFile ? 'Chưa có Sale_GR tháng này' : row.inventoryStatus,row.check]
               .map((value,index)=><td key={columns[index+1]} data-label={columns[index+1]} className={index===columns.length-2 && row.check==='Cần kiểm tra' ? 'post-stock-alert' : undefined}>{value}</td>)}
           </tr>)}</tbody></table></div>
         <div className="recap-pagination"><span>{show(listed.length)} dòng</span><div>
