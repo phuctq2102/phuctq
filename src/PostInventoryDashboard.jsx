@@ -150,7 +150,7 @@ export default function PostInventoryDashboard({ userId }) {
     ? (!assignedStore ? 'Chưa chọn CH' : !historyFile ? 'Chưa có Sale_GR tháng này' : row.hsdStatus)
     : row.hsdStatus;
   const inventoryLabel = row => !assignedStore ? 'Chưa chọn CH'
-    : !historyFile ? 'Chưa có Sale_GR tháng này' : row.inventoryStatus;
+    : !historyFile ? 'Chưa có Sale_GR tháng này' : !row.hasHistory ? 'Không phát sinh GD bán' : row.inventoryStatus;
   const hsdGroups = summarizeGroups(inStock, hsdLabel);
   const movementGroups = summarizeGroups(inStock, inventoryLabel);
   const detailRows = groupFilter ? inStock.filter(row=>
@@ -240,7 +240,13 @@ export default function PostInventoryDashboard({ userId }) {
         <div className="tablewrap"><table className="post-stock-table"><thead><tr>{columns.map(label=><th key={label} scope="col">{label}</th>)}</tr></thead>
           <tbody>{detailRows.slice(page*30,page*30+30).map(row=><tr key={row.key}>
             <th scope="row">{row.sku} · {row.name}<small>{row.store} · {row.unit} · {row.group}</small></th>
-            {[show(row.book),show(row.qty),show(row.price,unitPrice),show(row.value,vnd),row.source,row.noSale ? 'No Sale' : historyDate(row.saleDay,row.saleDays),historyDate(row.receiptDay,row.receiptDays),row.life===9999 ? 'Không áp dụng' : show(row.life),show(row.usage,pct),row.expiryDate?.split('-').reverse().join('/') ?? '—',hsdLabel(row),inventoryLabel(row),row.check]
+            {[show(row.book),show(row.qty),show(row.price,unitPrice),show(row.value,vnd),row.source,row.noSale ? 'No Sale' : row.saleDay == null && assignedStore && historyFile && !row.hasHistory
+                ? <>Không phát sinh GD bán<small>Chưa khớp Sale_GR</small></> : historyDate(row.saleDay,row.saleDays),
+              row.receiptDays == null && assignedStore && historyFile
+                ? <>Không phát sinh NK<small>{row.hasHistory ? 'Thiếu ngày nhập hợp lệ' : 'Chưa khớp Sale_GR'}</small></> : historyDate(row.receiptDay,row.receiptDays),
+              row.life===9999 ? '9.999 ngày' : row.life == null ? 'Thiếu HSD trong BC' : show(row.life),
+              show(row.usage,pct),row.life===9999 ? 'Không áp dụng' : row.expiryDate?.split('-').reverse().join('/')
+                ?? (row.life == null ? 'Thiếu HSD' : row.receiptDays == null ? 'Thiếu ngày nhập' : '—'),hsdLabel(row),inventoryLabel(row),row.check]
               .map((value,index)=><td key={columns[index+1]} data-label={columns[index+1]} className={index===columns.length-2 && row.check==='Cần kiểm tra' ? 'post-stock-alert' : undefined}>{value}</td>)}
           </tr>)}</tbody></table></div>
         <div className="recap-pagination"><span>{show(detailRows.length)} dòng</span><div>

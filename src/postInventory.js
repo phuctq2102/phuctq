@@ -98,7 +98,7 @@ export function analyzePostInventory(count, stock, history, asOf, shelfLife = ne
     const saleDays = elapsed(saleDay), receiptDays = elapsed(receiptDay);
     const life = shelfLife.get(item.sku) ?? null;
     const usage = receiptDays != null && life > 0 && life !== 9999 ? receiptDays / life : null;
-    const expiry = usage == null ? null : usage >= 1 ? 'Hết HSD ước tính' : usage >= .85 ? 'Cận hạn ≥ 85%' : usage >= .70 ? 'Cận hạn ≥ 70%' : usage >= .50 ? 'Cận hạn ≥ 50%' : 'Dưới 50% HSD';
+    const expiry = usage == null ? null : usage >= 1 ? 'Hết HSD ước tính' : usage >= .85 ? 'Cận hạn ≥ 85%' : usage >= .70 ? 'Cận hạn ≥ 70%' : usage >= .50 ? 'Cận hạn ≥ 50%' : 'Cận hạn dưới 50%';
     const noSale = Boolean(h) && (!code(h.sale) || ['nosale','nosales','noslae'].includes(normalize(h.sale)));
     const threshold = [365,180,90].find(days => saleDays != null && receiptDays != null && saleDays >= days && receiptDays >= days);
     const movement = threshold ? `Nghi vấn tồn ảo ≥ ${threshold} ngày` : noSale || (saleDays != null && saleDays >= 90) ? 'Non-Moving' : null;
@@ -106,11 +106,11 @@ export function analyzePostInventory(count, stock, history, asOf, shelfLife = ne
     const expiryDate = usage != null && expiryTimestamp <= Date.UTC(9999,11,31)
       ? new Date(expiryTimestamp).toISOString().slice(0,10) : null;
     const missingHistory = h ? null : 'Chưa khớp Sale_GR';
-    const hsdStatus = life === 9999 ? 'Không áp dụng'
-      : !(life > 0) ? 'Thiếu HSD trong BC'
-      : expiry ?? missingHistory ?? 'Thiếu ngày nhập hợp lệ';
+    const hsdStatus = life === 9999 ? 'Bình thường'
+      : !(life > 0) ? 'Cận hạn dưới 50%'
+      : expiry ?? missingHistory ?? 'Không phát sinh NK';
     const inventoryStatus = movement ?? missingHistory ?? (saleDays == null ? 'Thiếu ngày bán hợp lệ'
-      : receiptDays == null ? 'Thiếu ngày nhập hợp lệ' : 'Chưa ghi nhận bất thường');
+      : receiptDays == null ? 'Không phát sinh NK' : 'Chưa ghi nhận bất thường');
     const hsdRisk = qty > 0 && usage >= .5;
     const movementRisk = qty > 0 && Boolean(movement);
     const needsData = qty == null || (qty > 0 && (value == null || (life !== 9999 && usage == null) || saleDays == null || receiptDays == null));
