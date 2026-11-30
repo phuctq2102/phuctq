@@ -1,6 +1,7 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { analyzePostInventory, readPostInventory } from './postInventory';
 import './postInventory.css';
+import { fillSnapshotTable, saveDashboardSnapshot } from './dashboardSnapshot';
 import { exportPostInventory } from './postInventoryExport';
 import { supabase } from './supabase';
 import { monthlySaleHistory, readSharedSaleHistory, saveSharedSaleHistory, readSharedUnitPrices, saveSharedUnitPrices } from './postInventoryHistory';
@@ -34,7 +35,7 @@ function RiskGroups({ title, groups, selected, onSelect }) {
   return <section className="panel dashboard-panel stock-card">
     <div className="stock-heading"><h2>{title}</h2><span>Giá trị tồn chốt</span></div>
     <div className="stock-tiles">{groups.map(group=>
-      <button type="button" key={group.label} className="stock-tile" aria-pressed={selected===group.label} onClick={()=>onSelect(group.label)}>
+      <button type="button" data-snapshot-content key={group.label} className="stock-tile" aria-pressed={selected===group.label} onClick={()=>onSelect(group.label)}>
         <span>{group.label}</span><strong>{show(group.value,vnd)}</strong>
       </button>)}</div>
     {!groups.length && <p className="dashboard-caption">Không có hàng còn tồn trong phạm vi lọc.</p>}
@@ -61,7 +62,7 @@ function expiryMonths(rows, asOf, firstOffset, expired) {
 function ExpiryChart({title, tone, months, max, selected, onSelect}) {
   return <div className={`stock-chart stock-chart--${tone}`}>
     <h3>{title}</h3>
-    <div className="stock-chart-months">{months.map(month=><button type="button" key={month.key}
+    <div className="stock-chart-months">{months.map(month=><button type="button" data-snapshot-content key={month.key}
       aria-pressed={selected===month.key} onClick={()=>onSelect(month.key)}>
       <span className="stock-plot"><strong>{show(month.value,vnd)}</strong>
         <span className="stock-column" style={{height:`${140*month.value/max}px`}}/></span>
@@ -71,6 +72,9 @@ function ExpiryChart({title, tone, months, max, selected, onSelect}) {
 }
 
 export default function PostInventoryDashboard({ userId }) {
+  const reportRef = useRef(null);
+  const [tableHsd,setTableHsd] = useState('');
+  const [tableRisk,setTableRisk] = useState('');
   const [prices,setPrices] = useState(null);
   const [pricesLoading,setPricesLoading] = useState(true);
   const [pricesError,setPricesError] = useState('');
@@ -214,11 +218,17 @@ export default function PostInventoryDashboard({ userId }) {
   const expiredMonths = expiryMonths(filteredStock, asOf, -5, true);
   const upcomingMonths = expiryMonths(filteredStock, asOf, 1, false);
   const chartMax = Math.max(1,...[...expiredMonths,...upcomingMonths].map(month=>month.value));
-  const detailRows = groupFilter ? filteredStock.filter(row=>{
+  const groupRows = groupFilter ? filteredStock.filter(row=>{
     if (groupFilter.type==='hsd') return hsdGroup(row)===groupFilter.label;
     if (groupFilter.type==='inventory') return movementGroup(row)===groupFilter.label;
     return row.expiryDate?.startsWith(groupFilter.label) && (row.expiryDate<=asOf)===(groupFilter.type==='expired');
   }) : filteredStock;
+  const tableHsdOptions = [...new Set(groupRows.map(hsdLabel))].sort();
+  const tableRiskOptions = [...new Set(groupRows.map(movementGroup))].sort();
+  const activeHsd = tableHsdOptions.includes(tableHsd) ? tableHsd : '';
+  const activeRisk = tableRiskOptions.includes(tableRisk) ? tableRisk : '';
+  const detailRows = groupRows.filter(row=>(!activeHsd || hsdLabel(row)===activeHsd)
+    && (!activeRisk || movementGroup(row)===activeRisk));
 
   function toggleGroup(type,label) {
     setGroupFilter(previous=>previous?.type===type && previous.label===label ? null : {type,label});
@@ -240,12 +250,30 @@ export default function PostInventoryDashboard({ userId }) {
       row.life, row.noReceipt ? 'Không phát sinh NK' : row.usage == null ? (formatted ? '—' : null) : show(row.usage,pct),
       row.expiryDate?.split('-').reverse().join('/')
         ?? (row.noReceipt ? 'Không phát sinh NK' : row.receiptDays == null ? 'Thiếu ngày nhập hợp lệ' : '—'),
-      hsdLabel(row), inventoryLabel(row),
+      hsdLabel(row), movementGroup(row),
     ].map((value,index)=>formatted && index===7 && value===9999 ? '9.999 ngày' : value);
   }
 
   function exportDetails(format) {
     setExportError('');
+    if (format==='html') {
+      try {
+        const scope = [store || assignedStore || 'Tất cả cửa hàng', asOf, hsdFilter, riskFilter, groupFilter?.label, activeHsd, activeRisk, search.trim()].filter(Boolean).join(' · ');
+        saveDashboardSnapshot(reportRef.current, '', false, {
+          scope, title:'Tồn kho sau kiểm kê', filename:`Ton-kho-sau-kiem-ke_${store || assignedStore || 'DSCL'}_${asOf}.html`,
+        }, { postStock:true, prepare(clone) {
+          const body = clone.querySelector('[data-stock-detail] tbody');
+          fillSnapshotTable(body, detailRows.map(row=>{
+            if (!expanded) return [row.sku,row.name,row.unit,show(row.qty),show(row.value,vnd),hsdLabel(row),movementGroup(row),row.expiryDate?.split('-').reverse().join('/')];
+            const cells = detailCells(row,false);
+            cells[2]=show(row.price,unitPrice);
+            cells[3]=show(row.value,vnd);
+            return [`${row.sku} · ${row.name} · ${row.store} · ${row.unit}`,...cells];
+          }));
+        } });
+      } catch (error) { setExportError(error.message); }
+      return;
+    }
     const groups = [
       ['Tình trạng HSD','HSD',hsdLabel],
       ['Phân loại rủi ro tồn kho','Rủi ro',inventoryLabel],
@@ -296,7 +324,7 @@ export default function PostInventoryDashboard({ userId }) {
     finally {setBusy(false);}
   }
 
-  return <div className="dashboard-view post-stock">
+  return <div className="dashboard-view post-stock" ref={reportRef}>
     <header className="stock-hero">
       <h2>Tồn kho sau kiểm kê</h2>
       <p>{store || assignedStore ? `Cửa hàng ${store || assignedStore}` : 'Tất cả cửa hàng'} · Ngày phân tích {asOf.split('-').reverse().join('/') || '—'}</p>
@@ -304,7 +332,7 @@ export default function PostInventoryDashboard({ userId }) {
     <details className="panel dashboard-panel stock-source">
       <summary>Nguồn dữ liệu</summary>
       <p className="dashboard-caption">DSCL lấy từ Danh sách mã hàng: {dscl?.error ? dscl.error : !dscl ? 'Đang đọc…' : `${show(dscl.rows.length)} dòng`}.</p>
-      <div className="recap-filters">
+      <div className="recap-filters" data-snapshot-hide>
       <label>Ngày phân tích<input type="date" value={asOf} disabled={busy} onChange={e=>{setAsOf(e.target.value);setPage(0);setGroupFilter(null);}}/></label>
       {inputs.map(([key,label])=><label key={key}>{label}
         <input type="file" accept=".xlsx,.xls" disabled={busy || (key==='history' ? !monthKey || historyLoading : pricesLoading)} onChange={e=>load(e,key)}/>
@@ -330,7 +358,7 @@ export default function PostInventoryDashboard({ userId }) {
       {busy && <p role="status">Đang đọc Excel…</p>}{error && <p role="alert">{error}</p>}
     </details>
     {!!rows.length && <>
-      <div className={`stock-filters${dsclStores.length>1 ? " stock-filters--stores" : ""}`}>
+      <div data-snapshot-hide className={`stock-filters${dsclStores.length>1 ? " stock-filters--stores" : ""}`}>
         {dsclStores.length>1 && <select aria-label="Cửa hàng" value={store} onChange={e=>{setStore(e.target.value);setHsdFilter('');setRiskFilter('');setPage(0);setGroupFilter(null);}}>
           <option value="">{assignedStore ? `Cửa hàng ${assignedStore}` : 'Tất cả cửa hàng'}</option>
           {dsclStores.map(key=><option key={key} value={key}>Cửa hàng {key}</option>)}
@@ -351,15 +379,15 @@ export default function PostInventoryDashboard({ userId }) {
           <ExpiryChart title="Đã hết HSD · 6 tháng gần nhất" tone="expired" months={expiredMonths} max={chartMax} selected={groupFilter?.type==='expired' ? groupFilter.label : null} onSelect={key=>toggleGroup('expired',key)}/>
           <ExpiryChart title="Dự kiến hết HSD · 6 tháng tiếp theo" tone="upcoming" months={upcomingMonths} max={chartMax} selected={groupFilter?.type==='upcoming' ? groupFilter.label : null} onSelect={key=>toggleGroup('upcoming',key)}/>
         </div>
-        <small>Chọn tháng để xem mã hàng và ngày hết hạn ước tính.</small>
+        <small data-snapshot-hide>Chọn tháng để xem mã hàng và ngày hết hạn ước tính.</small>
       </section>
-      <section className="panel dashboard-panel">
+      <section className="panel dashboard-panel" data-stock-detail>
         <div className="dashboard-section-heading">
           <h2>Chi tiết mã hàng còn tồn</h2>
           <div className="dashboard-controls">
             <button type="button" className="outline" aria-pressed={expanded} onClick={()=>setExpanded(!expanded)}>{expanded ? 'Xem gọn' : 'Xem đủ cột'}</button>
             <button type="button" disabled={!detailRows.length} onClick={()=>exportDetails('excel')}>Xuất Excel</button>
-            <button type="button" className="outline" disabled={!detailRows.length} onClick={()=>exportDetails('html')}>Tải HTML</button>
+            <button type="button" className="outline" onClick={()=>exportDetails('html')}>Tải HTML</button>
             <button type="button" className="outline" disabled={!detailRows.length} onClick={()=>exportDetails('print')}>In / Lưu PDF</button>
           </div>
         </div>
@@ -368,6 +396,14 @@ export default function PostInventoryDashboard({ userId }) {
           <p className="dashboard-caption">Đang xem {groupFilter.label}</p>
           <button type="button" className="outline small" onClick={()=>{setGroupFilter(null);setPage(0);}}>Bỏ lọc nhóm</button>
         </div>}
+        <div className="recap-filters" data-detail-filters>
+          <label>Tình trạng HSD<select value={activeHsd} onChange={e=>{setTableHsd(e.target.value);setPage(0);}}>
+            <option value="">Tất cả tình trạng HSD</option>{tableHsdOptions.map(label=><option key={label}>{label}</option>)}
+          </select></label>
+          <label>Rủi ro tồn kho<select value={activeRisk} onChange={e=>{setTableRisk(e.target.value);setPage(0);}}>
+            <option value="">Tất cả rủi ro tồn kho</option>{tableRiskOptions.map(label=><option key={label}>{label}</option>)}
+          </select></label>
+        </div>
         {!expanded && <div className="tablewrap"><table className="stock-compact"><thead><tr>{['Mã hàng','Tên hàng','ĐVT','SL chốt','GT tồn chốt','Tình trạng HSD','Rủi ro tồn kho','Hết hạn ước tính'].map(label=><th key={label} scope="col">{label}</th>)}</tr></thead>
           <tbody>{detailRows.slice(page*30,page*30+30).map(row=><tr key={row.key}>
             <th scope="row">{row.sku}</th><td>{row.name}</td><td>{row.unit}</td><td>{show(row.qty)}</td><td><strong>{show(row.value,vnd)}</strong></td>

@@ -6,7 +6,7 @@ import { summarizeInventory } from './dashboardData';
 import { summarizeClkk, summarizePeriodCategories } from './clkkData';
 import { periodKey, readClkkGroups, readClkkPeriods, readClkkSchedules } from './clkkQueries';
 import './dashboard.css';
-import { saveDashboardSnapshot } from './dashboardSnapshot';
+import { fillSnapshotTable, saveDashboardSnapshot } from './dashboardSnapshot';
 import { exportDashboard } from './dashboardExport';
 
 const integer = new Intl.NumberFormat('vi-VN');
@@ -76,7 +76,7 @@ function DsclRows({ rows }) {
   const pageSize = 25;
   const currentPage = Math.min(page, Math.max(1, Math.ceil(filtered.length / pageSize)));
   const start = (currentPage - 1) * pageSize;
-  return <details className="panel dashboard-panel">
+  return <details className="panel dashboard-panel" data-dscl-details>
     <summary>Danh sách mã hàng DSCL · {integer.format(rows.length)} dòng</summary>
     <label>Tìm mã hoặc tên hàng <input type="search" value={term} onChange={event => { setTerm(event.target.value); setPage(1); }}/></label>
     <div className="tablewrap">
@@ -188,7 +188,17 @@ export default function Dashboard({ syncRevision = 0, scope = null }) {
 
   function saveVisual(print) {
     setExportError('');
-    try { saveDashboardSnapshot(dashboardRef.current, industry, print); }
+    try {
+      const term = dashboardRef.current?.querySelector('[data-dscl-details] input')?.value.trim().toLowerCase() ?? '';
+      saveDashboardSnapshot(dashboardRef.current, industry, print, null, { prepare(clone) {
+        const section = clone.querySelector('[data-dscl-details]');
+        section?.querySelector('label')?.remove();
+        section?.querySelector('.recap-pagination')?.remove();
+        fillSnapshotTable(section?.querySelector('tbody'), (snapshot?.inventory ?? [])
+          .filter(row => `${row.ma_sp} ${row.ten_sp}`.toLowerCase().includes(term))
+          .map(row => [row.ma_sp,row.ten_sp,row.sl_so,row.sl_dem,row.gt_chenh_lech == null ? null : money(row.gt_chenh_lech)]));
+      } });
+    }
     catch (err) { setExportError(err.message); }
   }
 
