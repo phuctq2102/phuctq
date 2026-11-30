@@ -211,8 +211,8 @@ export default function MonthDashboard({ syncRevision = 0 }) {
     {!store && <section className="panel dashboard-panel">
       <h2>Số cửa hàng theo định mức</h2>
       <h3>Theo tỷ lệ thất thoát</h3>
-      <Cards labels={['Trong ĐM ≤ 0,30%','VĐM > 0,30%','VĐM > 0,50%','VĐM > 0,70%','VĐM > 1,00%']} values={m.ratios} tones={['good','watch','warning','danger','critical']}/>
-      <p className="dashboard-caption">Đếm lũy kế theo ngưỡng · {m.rateCount}/{m.count} CH có doanh thu dương để tính tỷ lệ.</p>
+      <Cards labels={['Trong ĐM ≤ 0,30%','> 0,30% đến 0,50%','> 0,50% đến 0,70%','> 0,70% đến 1,00%','VĐM > 1,00%']} values={m.ratios} tones={['good','watch','warning','danger','critical']}/>
+      <p className="dashboard-caption">Mỗi CH thuộc một khoảng · {m.rateCount}/{m.count} CH có doanh thu dương để tính tỷ lệ.</p>
       <h3>Theo số tiền vượt định mức</h3>
       <Cards labels={['Trong ĐM · 0 ₫','Vượt đến 10 triệu','Trên 10 đến 30 triệu','Trên 30 đến 50 triệu','Trên 50 triệu']} values={m.moneyBands} tones={['good','watch','warning','danger','critical']}/>
       <p className="dashboard-caption">Mỗi CH nằm trong một khoảng tiền. Tổng vượt định mức là tổng phần vượt của từng CH.</p>

@@ -1,7 +1,7 @@
 import { recapRowKey } from './recapData';
 
 export const monthlyLossRate = 0.003;
-export const lossThresholds = [0.003, 0.005, 0.007, 0.01];
+export const lossThresholds = [monthlyLossRate, 0.005, 0.007, 0.01];
 
 export function splitMonthlyPeriods(rows, choices) {
   const groups = new Map();
@@ -29,10 +29,11 @@ export function monthMetrics(rows) {
   const amount = ready.length ? sum(ready, 'clkk') : null;
   const exceed = row => Math.max(0, Math.max(0, -Number(row.clkk)) - Number(row.doanh_thu) * monthlyLossRate);
   const tolerance = 0.000001;
-  const ratios = [
-    rateReady.filter(row => -row.ratio <= monthlyLossRate + Number.EPSILON).length,
-    ...lossThresholds.map(limit => rateReady.filter(row => -row.ratio > limit + Number.EPSILON).length),
-  ];
+  const ratios = Array(lossThresholds.length + 1).fill(0);
+  for (const row of rateReady) {
+    const band = lossThresholds.findIndex(limit => -row.ratio <= limit + Number.EPSILON);
+    ratios[band === -1 ? lossThresholds.length : band]++;
+  }
   const moneyBands = [0, 0, 0, 0, 0];
   for (const row of moneyReady) {
     const value = exceed(row);
