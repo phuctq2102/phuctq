@@ -32,10 +32,10 @@ function summarizeGroups(rows, status) {
 
 function RiskGroups({ title, groups, selected, onSelect }) {
   return <section className="panel dashboard-panel stock-card">
-    <div className="stock-heading"><h2>{title}</h2><span>Số mã còn tồn</span></div>
+    <div className="stock-heading"><h2>{title}</h2><span>Giá trị tồn chốt</span></div>
     <div className="stock-tiles">{groups.map(group=>
       <button type="button" key={group.label} className="stock-tile" aria-pressed={selected===group.label} onClick={()=>onSelect(group.label)}>
-        <span>{group.label}</span><strong>{show(group.count)}</strong>
+        <span>{group.label}</span><strong>{show(group.value,vnd)}</strong>
       </button>)}</div>
     {!groups.length && <p className="dashboard-caption">Không có hàng còn tồn trong phạm vi lọc.</p>}
   </section>;
@@ -46,14 +46,13 @@ function expiryMonths(rows, asOf, firstOffset, expired) {
   if (!year || !month) return [];
   const months = Array.from({length:6}, (_, index) => {
     const key = new Date(Date.UTC(year,month-1+firstOffset+index,1)).toISOString().slice(0,7);
-    return {key, label:key.slice(5)+'/'+key.slice(0,4), items:new Set(), value:0};
+    return {key, label:key.slice(5)+'/'+key.slice(0,4), value:0};
   });
   const byMonth = new Map(months.map(month=>[month.key,month]));
   for (const row of rows) {
     if (!row.expiryDate || (row.expiryDate<=asOf)!==expired) continue;
     const month = byMonth.get(row.expiryDate.slice(0,7));
     if (!month) continue;
-    month.items.add(JSON.stringify([row.store,row.sku]));
     month.value += row.value ?? 0;
   }
   return months;
@@ -64,9 +63,9 @@ function ExpiryChart({title, tone, months, max, selected, onSelect}) {
     <h3>{title}</h3>
     <div className="stock-chart-months">{months.map(month=><button type="button" key={month.key}
       aria-pressed={selected===month.key} onClick={()=>onSelect(month.key)}>
-      <span className="stock-plot"><strong>{show(month.items.size)} mã</strong>
-        <span className="stock-column" style={{height:`${140*month.items.size/max}px`}}/></span>
-      <span>{month.label}</span><small>{show(month.value,vnd)}</small>
+      <span className="stock-plot"><strong>{show(month.value,vnd)}</strong>
+        <span className="stock-column" style={{height:`${140*month.value/max}px`}}/></span>
+      <span>{month.label}</span>
     </button>)}</div>
   </div>;
 }
@@ -214,7 +213,7 @@ export default function PostInventoryDashboard({ userId }) {
   const movementGroups = summarizeGroups(filteredStock, movementGroup);
   const expiredMonths = expiryMonths(filteredStock, asOf, -5, true);
   const upcomingMonths = expiryMonths(filteredStock, asOf, 1, false);
-  const chartMax = Math.max(1,...[...expiredMonths,...upcomingMonths].map(month=>month.items.size));
+  const chartMax = Math.max(1,...[...expiredMonths,...upcomingMonths].map(month=>month.value));
   const detailRows = groupFilter ? filteredStock.filter(row=>{
     if (groupFilter.type==='hsd') return hsdGroup(row)===groupFilter.label;
     if (groupFilter.type==='inventory') return movementGroup(row)===groupFilter.label;
@@ -347,7 +346,7 @@ export default function PostInventoryDashboard({ userId }) {
       <RiskGroups title="Tình trạng HSD" groups={hsdGroups} selected={groupFilter?.type==='hsd' ? groupFilter.label : null} onSelect={label=>toggleGroup('hsd',label)}/>
       <RiskGroups title="Tình trạng tồn kho" groups={movementGroups} selected={groupFilter?.type==='inventory' ? groupFilter.label : null} onSelect={label=>toggleGroup('inventory',label)}/>
       <section className="panel dashboard-panel stock-card">
-        <div className="stock-heading"><h2>Biểu đồ cận hạn HSD</h2><span>Số mã còn tồn và giá trị tồn</span></div>
+        <div className="stock-heading"><h2>Biểu đồ cận hạn HSD</h2><span>Tổng giá trị tồn theo tháng</span></div>
         <div className="stock-charts">
           <ExpiryChart title="Đã hết HSD · 6 tháng gần nhất" tone="expired" months={expiredMonths} max={chartMax} selected={groupFilter?.type==='expired' ? groupFilter.label : null} onSelect={key=>toggleGroup('expired',key)}/>
           <ExpiryChart title="Dự kiến hết HSD · 6 tháng tiếp theo" tone="upcoming" months={upcomingMonths} max={chartMax} selected={groupFilter?.type==='upcoming' ? groupFilter.label : null} onSelect={key=>toggleGroup('upcoming',key)}/>
